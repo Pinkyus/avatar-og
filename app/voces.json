@@ -1,0 +1,11 @@
+{
+  "defecto": "edge:es-CL-CatalinaNeural",
+  "respaldo": "edge:es-CL-CatalinaNeural",
+  "voces": [
+    { "id": "edge:es-CL-CatalinaNeural", "nombre": "Catalina (Chile)", "local": false },
+    { "id": "edge:en-US-AvaMultilingualNeural", "nombre": "Ava (multilingüe)", "local": false },
+    { "id": "edge:en-US-EmmaMultilingualNeural", "nombre": "Emma (multilingüe)", "local": false },
+    { "id": "kokoro:ef_dora", "nombre": "Dora (Kokoro, sin internet)", "local": true },
+    { "id": "windows", "nombre": "Windows (sin internet)", "local": true }
+  ]
+}

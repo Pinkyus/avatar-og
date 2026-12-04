@@ -1,0 +1,10 @@
+{
+  "name": "og-avatar",
+  "version": "0.2.0",
+  "main": "main.js",
+  "private": true,
+  "dependencies": {
+    "electron": "^45.0.0",
+    "three": "^0.160.0"
+  }
+}

@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>og</title>
+<style>
+  body { margin: 0; padding: 18px 26px; overflow: hidden; background: #f6f4f2; color: #3b3634; font-family: 'Segoe UI', sans-serif; user-select: none; }
+  h1 { margin: 0 0 18px; font-size: 20px; display: flex; align-items: center; gap: 10px; }
+  h1 img { width: 40px; height: 40px; object-fit: cover; border-radius: 50%; background: #fff; }
+  .fila { display: flex; align-items: center; justify-content: space-between; margin: 16px 0; font-size: 15px; }
+  /* interruptor */
+  .switch { position: relative; width: 52px; height: 28px; }
+  .switch input { display: none; }
+  .switch span { position: absolute; inset: 0; background: #c9c3bf; border-radius: 14px; cursor: pointer; transition: .2s; }
+  .switch span::after { content: ''; position: absolute; left: 3px; top: 3px; width: 22px; height: 22px; background: #fff; border-radius: 50%; transition: .2s; }
+  .switch input:checked + span { background: #f0725e; }
+  .switch input:checked + span::after { transform: translateX(24px); }
+  input[type=range] { width: 150px; accent-color: #f0725e; }
+  #pct { width: 38px; text-align: right; font-variant-numeric: tabular-nums; color: #8a827e; }
+  .botones { display: flex; gap: 10px; margin-top: 26px; }
+  button { flex: 1; padding: 8px; border: 1px solid #d8d2ce; background: #fff; border-radius: 8px; font: inherit; font-size: 14px; color: inherit; cursor: pointer; }
+  button:hover { background: #fdf1ef; border-color: #f0725e; }
+  #salir { color: #b4503f; }
+  #chat { width: 100%; margin-top: 4px; margin-bottom: 8px; padding: 11px; border: 1px solid var(--borde, #d8d2ce);
+          background: #fff; border-radius: 10px; font-size: 15px; font-weight: 600; }
+  #chat:hover { background: #fdf1ef; border-color: #f0725e; }
+  #llamar { width: 100%; margin-top: 4px; padding: 11px; border: none; border-radius: 10px; background: #4caf7a; color: #fff; font-size: 15px; font-weight: 600; }
+  #llamar:hover { background: #3f9a69; }
+  #llamar.colgar { background: #d9534f; }
+  #llamar.colgar:hover { background: #c0433f; }
+  #estadoLlamada { min-height: 18px; margin-top: 8px; font-size: 12.5px; color: #8a827e; text-align: center;
+                   overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+</style>
+</head>
+<body>
+  <h1><img src="icono.png" alt="">og</h1>
+
+  <div class="fila">
+    <span id="estado">Prendido</span>
+    <label class="switch"><input type="checkbox" id="encendido"><span></span></label>
+  </div>
+
+  <div class="fila">
+    <span id="estadoVoz">Voz activada</span>
+    <label class="switch"><input type="checkbox" id="voz"><span></span></label>
+  </div>
+
+  <div class="fila">
+    <span>Volumen</span>
+    <input type="range" id="volumen" min="0" max="100" step="5">
+    <span id="pct"></span>
+  </div>
+
+  <button id="chat">Chat con og</button>
+  <button id="llamar">Llamar a og</button>
+  <div id="estadoLlamada"></div>
+
+  <div class="botones">
+    <button id="saludar">Saludar</button>
+    <button id="salir" title="Cierra el monito por completo">Cerrar og</button>
+  </div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const pintar = (a) => {
+  $('encendido').checked = a.encendido;
+  $('estado').textContent = a.encendido ? 'Prendido' : 'Apagado';
+  $('voz').checked = a.voz !== false;
+  $('estadoVoz').textContent = a.voz !== false ? 'Voz activada' : 'Voz desactivada';
+  $('volumen').value = Math.round(a.volumen * 100);
+  $('pct').textContent = Math.round(a.volumen * 100) + '%';
+};
+og.ajustes().then(pintar);
+
+$('encendido').onchange = (e) => {
+  og.ajustar({ encendido: e.target.checked });
+  $('estado').textContent = e.target.checked ? 'Prendido' : 'Apagado';
+};
+$('voz').onchange = (e) => {
+  og.ajustar({ voz: e.target.checked });
+  $('estadoVoz').textContent = e.target.checked ? 'Voz activada' : 'Voz desactivada';
+};
+$('volumen').oninput = (e) => {
+  $('pct').textContent = e.target.value + '%';
+  og.ajustar({ volumen: e.target.value / 100 });
+};
+$('saludar').onclick = () => og.saludar();
+$('chat').onclick = () => og.abrirChat();
+
+let enLlamada = false;
+const pintarLlamada = (on) => {
+  enLlamada = on;
+  $('llamar').textContent = on ? 'Colgar' : 'Llamar a og';
+  $('llamar').classList.toggle('colgar', on);
+};
+og.enLlamada().then(pintarLlamada);
+$('llamar').onclick = () => { pintarLlamada(!enLlamada); og.llamada(enLlamada); if (!enLlamada) $('estadoLlamada').textContent = ''; };
+og.alEstadoLlamada((e) => {
+  if (e.estado === 'colgado') { pintarLlamada(false); $('estadoLlamada').textContent = ''; return; }
+  if (e.estado === 'error') pintarLlamada(false);
+  else if (e.estado !== 'colgado') pintarLlamada(true);
+  const iconos = { conectando: '', escuchando: '🎙 ', pensando: '💭 ', hablando: '🔊 ', error: '⚠ ' };
+  $('estadoLlamada').textContent = (iconos[e.estado] || '') + e.texto;
+});
+$('salir').onclick = () => og.salir();
+</script>
+</body>
+</html>

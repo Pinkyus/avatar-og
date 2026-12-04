@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>og - avatar 2D</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #ffffff; display: flex; align-items: center; justify-content: center; font-family: sans-serif; }
+  svg { width: min(90vw, 90vh); height: min(90vw, 90vh); }
+  #ayuda { position: fixed; bottom: 8px; left: 10px; color: #999; font-size: 12px; }
+</style>
+</head>
+<body>
+<div id="ayuda">t: hablar · p: pensar · s: saludar</div>
+<svg viewBox="0 0 400 400" xmlns="http://www.w3.org/2000/svg">
+  <g id="og" stroke="#5e5855" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">
+    <!-- cola -->
+    <g id="cola" transform="translate(170 300)">
+      <path d="M0 0 C -40 10, -80 0, -85 -35 C -88 -60, -65 -70, -55 -55" fill="none" stroke="#5e5855" stroke-width="13"/>
+      <path d="M0 0 C -40 10, -80 0, -85 -35 C -88 -60, -65 -70, -55 -55" fill="none" stroke="#a39d99" stroke-width="8"/>
+    </g>
+    <!-- pies -->
+    <ellipse cx="178" cy="338" rx="22" ry="14" fill="#a39d99"/>
+    <ellipse cx="222" cy="338" rx="22" ry="14" fill="#a39d99"/>
+    <!-- cuerpo -->
+    <ellipse id="cuerpo" cx="200" cy="300" rx="48" ry="45" fill="#a39d99"/>
+    <ellipse cx="200" cy="310" rx="28" ry="26" fill="#e8e5e2" stroke="none"/>
+    <!-- brazos (pivote en el hombro) -->
+    <g id="brazoIzq" transform="translate(162 280)">
+      <rect x="-12" y="0" width="24" height="46" rx="12" fill="#a39d99"/>
+    </g>
+    <!-- cabeza -->
+    <g id="cabeza">
+      <circle cx="98" cy="170" r="28" fill="#a39d99"/>
+      <circle cx="98" cy="170" r="16" fill="#e8e5e2" stroke="none"/>
+      <circle cx="302" cy="170" r="28" fill="#a39d99"/>
+      <circle cx="302" cy="170" r="16" fill="#e8e5e2" stroke="none"/>
+      <ellipse cx="200" cy="165" rx="105" ry="92" fill="#a39d99"/>
+      <!-- cara en forma de corazon -->
+      <path d="M200 128 C 185 100, 125 100, 122 150 C 120 200, 150 235, 200 235 C 250 235, 280 200, 278 150 C 275 100, 215 100, 200 128 Z" fill="#e8e5e2" stroke="none"/>
+      <!-- ojos -->
+      <g id="ojos" stroke="none" fill="#111">
+        <ellipse id="ojoIzq" cx="160" cy="160" rx="8" ry="10"/>
+        <ellipse id="ojoDer" cx="240" cy="160" rx="8" ry="10"/>
+      </g>
+      <!-- lentes -->
+      <g fill="none" stroke="#f0725e" stroke-width="6">
+        <rect x="128" y="138" width="64" height="44" rx="12"/>
+        <rect x="208" y="138" width="64" height="44" rx="12"/>
+        <path d="M192 158 L208 158"/>
+      </g>
+      <!-- boca -->
+      <ellipse id="bocaAbierta" cx="200" cy="208" rx="13" ry="0.1" fill="#111" stroke="none"/>
+      <path d="M178 196 Q 184 210, 192 204 Q 197 200, 200 196 Q 203 200, 208 204 Q 216 210, 222 196" fill="none" stroke="#111" stroke-width="4"/>
+    </g>
+    <!-- brazo derecho delante de la cabeza para que se vea al saludar -->
+    <g id="brazoDer" transform="translate(238 280)">
+      <rect x="-12" y="0" width="24" height="46" rx="12" fill="#a39d99"/>
+    </g>
+  </g>
+</svg>
+<script>
+const $ = (id) => document.getElementById(id);
+const estado = { hablando: false, pensando: false, saludoHasta: 0 };
+let proximoParpadeo = 2, inclinacion = 0, bocaY = 0.1, brazoDer = -20;
+const suave = (a, b, k) => a + (b - a) * k;
+const t0 = performance.now();
+const ahora = () => (performance.now() - t0) / 1000;
+
+window.og = {
+  hablar: (v = true) => { estado.hablando = v; },
+  pensar: (v = true) => { estado.pensando = v; },
+  saludar: () => { estado.saludoHasta = ahora() + 2.2; },
+};
+addEventListener('keydown', (e) => {
+  if (e.key === 't') estado.hablando = !estado.hablando;
+  if (e.key === 'p') estado.pensando = !estado.pensando;
+  if (e.key === 's') og.saludar();
+});
+setTimeout(() => og.saludar(), 600);
+
+function animar() {
+  const t = ahora();
+
+  // respirar y flotar
+  const resp = Math.sin(t * 2);
+  $('og').setAttribute('transform', `translate(0 ${4 * resp})`);
+  $('cuerpo').setAttribute('ry', 45 + 1.5 * resp);
+
+  // cabeza: balanceo + inclinacion al pensar
+  inclinacion = suave(inclinacion, estado.pensando ? 12 : 0, 0.08);
+  $('cabeza').setAttribute('transform', `rotate(${3 * Math.sin(t * 0.8) + inclinacion} 200 250)`);
+
+  // parpadeo
+  let ry = 10;
+  if (t > proximoParpadeo) {
+    const f = (t - proximoParpadeo) / 0.14;
+    if (f < 1) ry = 10 * Math.abs(1 - 2 * f) + 1;
+    else proximoParpadeo = t + 2.5 + Math.random() * 3;
+  }
+  $('ojoIzq').setAttribute('ry', ry);
+  $('ojoDer').setAttribute('ry', ry);
+
+  // brazos
+  if (t < estado.saludoHasta) brazoDer = suave(brazoDer, -150 + 20 * Math.sin(t * 12), 0.25);
+  else if (estado.pensando) brazoDer = suave(brazoDer, -170, 0.08);
+  else brazoDer = suave(brazoDer, -20 - 3 * resp, 0.1);
+  $('brazoDer').setAttribute('transform', `translate(238 280) rotate(${brazoDer})`);
+  $('brazoIzq').setAttribute('transform', `translate(162 280) rotate(${20 + 3 * resp})`);
+
+  // cola
+  $('cola').setAttribute('transform', `translate(170 300) rotate(${10 * Math.sin(t * 1.5)})`);
+
+  // boca
+  const objetivo = estado.hablando ? 3 + 9 * Math.abs(Math.sin(t * 13) * Math.sin(t * 7.3)) : 0.1;
+  bocaY = suave(bocaY, objetivo, 0.35);
+  $('bocaAbierta').setAttribute('ry', bocaY);
+
+  requestAnimationFrame(animar);
+}
+animar();
+</script>
+</body>
+</html>

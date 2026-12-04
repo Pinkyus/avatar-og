@@ -1,0 +1,697 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>og</title>
+<style>
+  :root {
+    --fondo: #050508;
+    --azul: 76, 168, 232;           /* el color del orbe */
+    --texto: #cfe3f3;
+    --tenue: rgba(var(--azul), 0.45);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; background: var(--fondo); color: var(--texto); overflow: hidden;
+               font-family: 'Segoe UI', system-ui, sans-serif; font-size: 14px; }
+  /* el orbe vive en la parte de arriba, para que la conversacion no lo tape */
+  #orbe { position: fixed; top: 0; left: 0; width: 100%; height: 58vh; }
+  ::-webkit-scrollbar { width: 6px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: rgba(var(--azul), 0.25); border-radius: 3px; }
+  ::-webkit-scrollbar-thumb:hover { background: rgba(var(--azul), 0.45); }
+
+  /* barra de arriba */
+  #barra { position: fixed; top: 0; left: 0; right: 0; display: flex; align-items: center;
+           padding: 14px 16px; gap: 8px; z-index: 5; }
+  #nombre { letter-spacing: 6px; font-size: 11px; font-weight: 300; color: var(--tenue); text-transform: uppercase; }
+  #espacio { flex: 1; }
+  /* chip del oido: dice si og te esta escuchando ("Oye og"); un clic pausa o reanuda */
+  .chip { display: inline-flex; align-items: center; gap: 7px; height: 26px; padding: 0 11px 0 9px; border-radius: 13px;
+          border: 1px solid rgba(var(--azul), 0.18); background: rgba(var(--azul), 0.05); color: rgba(var(--azul), 0.75);
+          font: inherit; font-size: 11.5px; letter-spacing: 0.5px; cursor: pointer; white-space: nowrap; max-width: 210px;
+          transition: background .2s, border-color .2s, color .2s; }
+  .chip:hover { background: rgba(var(--azul), 0.12); border-color: rgba(var(--azul), 0.35); }
+  .chip:focus-visible { outline: 2px solid rgba(var(--azul), 0.8); outline-offset: 2px; }
+  .chip .txt { overflow: hidden; text-overflow: ellipsis; }
+  .chip .punto { width: 7px; height: 7px; border-radius: 50%; background: rgb(var(--azul)); flex: none; }
+  .chip.escuchando .punto { animation: latido 2.4s ease-in-out infinite; }
+  .chip.conversando .punto { background: #8fd3ff; box-shadow: 0 0 8px #8fd3ff; }
+  .chip.pausado, .chip.apagado { color: rgba(207, 227, 243, 0.45); border-color: rgba(255, 255, 255, 0.1); background: rgba(255, 255, 255, 0.03); }
+  .chip.pausado .punto, .chip.apagado .punto { background: rgba(207, 227, 243, 0.35); }
+  .chip.preparando .punto { background: #e8b44c; animation: latido 1.2s ease-in-out infinite; }
+  .chip.problema { color: #f0a58c; border-color: rgba(240, 165, 140, 0.35); }
+  .chip.problema .punto { background: #f0806a; }
+  @keyframes latido { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.35; transform: scale(0.75); } }
+  @media (prefers-reduced-motion: reduce) { .chip .punto { animation: none !important; } }
+  .boton { width: 36px; height: 36px; border-radius: 9px; display: grid; place-items: center; cursor: pointer;
+           border: 1px solid rgba(var(--azul), 0.18); background: rgba(var(--azul), 0.05);
+           color: rgba(var(--azul), 0.6); transition: background .2s, color .2s, border-color .2s; }
+  .boton:hover { background: rgba(var(--azul), 0.13); color: rgba(var(--azul), 0.95); border-color: rgba(var(--azul), 0.35); }
+  .boton:focus-visible { outline: 2px solid rgba(var(--azul), 0.8); outline-offset: 2px; }
+  #btnLlamar.activo { background: rgba(var(--azul), 0.22); color: #e8f4ff; border-color: rgba(var(--azul), 0.6); }
+
+  #menu { position: fixed; top: 58px; right: 16px; z-index: 6; min-width: 220px; padding: 6px;
+          background: rgba(10, 14, 22, 0.96); border: 1px solid rgba(var(--azul), 0.2); border-radius: 10px; display: none; }
+  #menu.abierto { display: block; }
+  #menu button, #menu label { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%;
+          padding: 9px 10px; border: 0; border-radius: 7px; background: none; color: var(--texto); font: inherit; text-align: left; cursor: pointer; }
+  #menu button:hover, #menu label:hover { background: rgba(var(--azul), 0.1); }
+  #menu hr { border: 0; border-top: 1px solid rgba(var(--azul), 0.12); margin: 6px 4px; }
+  #menu input[type=range] { width: 100px; accent-color: rgb(var(--azul)); }
+  #menu .valor { color: var(--tenue); font-size: 12px; }
+
+  /* conversacion */
+  #abajo { position: fixed; left: 0; right: 0; bottom: 0; z-index: 4; padding: 0 16px 14px;
+           display: flex; flex-direction: column; gap: 8px; }
+  #hilo { max-height: 38vh; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding: 30px 2px 4px;
+          -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 34px); }
+  .msg { max-width: 86%; padding: 8px 12px; border-radius: 12px; line-height: 1.45; white-space: pre-wrap; word-wrap: break-word; }
+  .msg.yo { align-self: flex-end; background: rgba(var(--azul), 0.16); border: 1px solid rgba(var(--azul), 0.22); }
+  .msg.og { align-self: flex-start; background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.07); }
+  .canal { font-size: 10.5px; letter-spacing: 1px; color: var(--tenue); text-transform: lowercase; margin-bottom: -4px; }
+  .canal.yo { align-self: flex-end; } .canal.og { align-self: flex-start; }
+  .separador { align-self: center; font-size: 11px; color: rgba(var(--azul), 0.35); letter-spacing: 1px; }
+  .msg code { font-family: Consolas, monospace; font-size: 12.5px; background: rgba(var(--azul), 0.12); border-radius: 4px; padding: 0 4px; }
+
+  #entrada { display: flex; gap: 8px; align-items: flex-end; }
+  #caja { flex: 1; resize: none; height: 40px; max-height: 120px; padding: 10px 12px; border-radius: 10px;
+          border: 1px solid rgba(var(--azul), 0.2); background: rgba(10, 14, 22, 0.85); color: var(--texto); font: inherit; }
+  #caja:focus { outline: none; border-color: rgba(var(--azul), 0.55); }
+  #caja::placeholder { color: rgba(var(--azul), 0.35); }
+  #btnEnviar { width: 40px; height: 40px; }
+  #estado { min-height: 16px; text-align: center; font-size: 12px; letter-spacing: 2px; font-weight: 300;
+            color: rgba(var(--azul), 0.6); text-transform: lowercase; }
+  #menu select { background: rgba(10, 14, 22, 0.95); color: var(--texto); border: 1px solid rgba(var(--azul), 0.25);
+                 border-radius: 6px; padding: 3px 6px; font: inherit; font-size: 12.5px; }
+
+  /* ── tarjetas: avisos, opciones, spec, acciones ── */
+  .tarjeta { align-self: stretch; border-radius: 12px; padding: 10px 12px; line-height: 1.45;
+             background: rgba(14, 20, 32, 0.92); border: 1px solid rgba(var(--azul), 0.22); }
+  .tarjeta h4 { font-size: 12px; font-weight: 600; letter-spacing: .5px; color: rgba(var(--azul), 0.9); margin-bottom: 6px;
+                display: flex; justify-content: space-between; gap: 8px; align-items: center; }
+  .tarjeta .pie { display: flex; gap: 8px; justify-content: flex-end; margin-top: 8px; flex-wrap: wrap; }
+  .tarjeta button { border: 1px solid rgba(var(--azul), 0.35); background: rgba(var(--azul), 0.12); color: var(--texto);
+                    border-radius: 8px; padding: 6px 12px; font: inherit; font-size: 12.5px; cursor: pointer; }
+  .tarjeta button:hover { background: rgba(var(--azul), 0.24); }
+  .tarjeta button.primario { background: rgba(var(--azul), 0.35); border-color: rgba(var(--azul), 0.7); color: #fff; }
+  .tarjeta button:disabled { opacity: .45; cursor: default; }
+  .aviso { display: flex; gap: 10px; align-items: flex-start; font-size: 13px; }
+  .aviso .punto { width: 8px; height: 8px; border-radius: 50%; margin-top: 6px; flex: none; background: rgb(var(--azul)); }
+  .aviso.urgente { border-color: rgba(240, 110, 94, 0.55); background: rgba(48, 16, 16, 0.85); }
+  .aviso.urgente .punto { background: #f06e5e; box-shadow: 0 0 8px #f06e5e; }
+  .aviso.baja { opacity: .8; }
+  .aviso.baja .punto { background: rgba(var(--azul), 0.4); }
+  .opciones { display: grid; gap: 8px; }
+  .opcion { border: 1px solid rgba(var(--azul), 0.2); border-radius: 10px; padding: 8px 10px; cursor: pointer; text-align: left;
+            background: rgba(255, 255, 255, 0.02); color: var(--texto); font: inherit; display: block; width: 100%; }
+  .opcion:hover { border-color: rgba(var(--azul), 0.6); background: rgba(var(--azul), 0.08); }
+  .opcion.recomendada { border-color: rgba(var(--azul), 0.7); box-shadow: 0 0 0 1px rgba(var(--azul), 0.25) inset; }
+  .opcion b { display: block; font-size: 13px; margin-bottom: 2px; }
+  .opcion .sello { float: right; font-size: 10.5px; color: #fff; background: rgba(var(--azul), 0.5); border-radius: 6px; padding: 1px 6px; }
+  .opcion small { display: block; color: rgba(207, 227, 243, 0.7); font-size: 12px; margin-top: 3px; }
+  .opcion.elegida { border-color: #7bd389; background: rgba(123, 211, 137, 0.08); }
+  .porque { font-size: 12px; color: rgba(207, 227, 243, 0.7); margin-top: 6px; }
+  .estado-doc { font-size: 10.5px; font-weight: 600; border-radius: 6px; padding: 2px 7px; letter-spacing: .5px; text-transform: uppercase; }
+  .estado-doc.pendiente { background: rgba(240, 190, 80, 0.18); color: #f0c050; }
+  .estado-doc.aprobada { background: rgba(123, 211, 137, 0.18); color: #7bd389; }
+  .estado-doc.reemplazada { background: rgba(240, 110, 94, 0.18); color: #f06e5e; }
+  .seccion { border-top: 1px solid rgba(var(--azul), 0.1); padding: 6px 0; }
+  .seccion summary { cursor: pointer; font-size: 13px; list-style: none; display: flex; gap: 8px; }
+  .seccion summary::-webkit-details-marker { display: none; }
+  .seccion .num { color: rgba(var(--azul), 0.9); font-weight: 700; min-width: 18px; }
+  .seccion .cuerpo { white-space: pre-wrap; font-size: 12.5px; color: rgba(207, 227, 243, 0.85); margin: 4px 0 2px 26px; }
+  .accion .detalle { font-size: 13px; white-space: pre-wrap; background: rgba(0, 0, 0, 0.25); border-radius: 8px; padding: 6px 8px; }
+  .accion .barra { height: 3px; background: rgba(var(--azul), 0.15); border-radius: 2px; margin-top: 8px; overflow: hidden; }
+  .accion .barra i { display: block; height: 100%; background: rgb(var(--azul)); width: 100%; transition-property: width; transition-timing-function: linear; }
+  .accion .resultado { font-size: 12.5px; margin-top: 6px; color: #7bd389; }
+</style>
+<script type="importmap">
+{ "imports": { "three": "./node_modules/three/build/three.module.js" } }
+</script>
+</head>
+<body>
+<canvas id="orbe"></canvas>
+
+<div id="barra">
+  <div id="nombre">og</div>
+  <button class="chip" id="chipOido" title="" aria-live="polite"><span class="punto" aria-hidden="true"></span><span class="txt">Oye og</span></button>
+  <div id="espacio"></div>
+  <button class="boton" id="btnLlamar" title="Llamar a og (hablarle por voz)" aria-label="Llamar a og">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
+      <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/>
+    </svg>
+  </button>
+  <button class="boton" id="btnTablero" title="Tablero: corridas, sesiones, memoria, specs, proyectos, uso" aria-label="Abrir tablero">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>
+  </button>
+  <button class="boton" id="btnMenu" title="Menu" aria-label="Menu" aria-haspopup="true">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="12" cy="19" r="1.6"/></svg>
+  </button>
+</div>
+
+<div id="menu" role="menu">
+  <label>Modelo del chat
+    <select id="optModeloChat"><option value="opus">Opus</option><option value="sonnet">Sonnet</option><option value="haiku">Haiku</option></select></label>
+  <label>Modelo de la llamada
+    <select id="optModeloVoz"><option value="sonnet">Sonnet</option><option value="opus">Opus</option><option value="haiku">Haiku</option></select></label>
+  <label>Escuchar «Oye og» <input type="checkbox" id="optEscuchar"></label>
+  <button id="btnPausar">Pausar 1 hora <span class="valor" id="valPausa"></span></button>
+  <label>Arrancar con Windows <input type="checkbox" id="optArranque"></label>
+  <label>Voz de og <select id="optVozOg"></select></label>
+  <button id="btnProbarVoz">Probar voz <span class="valor">una frase</span></button>
+  <hr>
+  <label>Avisos en voz durante la llamada <input type="checkbox" id="optAvisosVoz"></label>
+  <label>Leer en voz alta lo de Telegram <input type="checkbox" id="optVoz"></label>
+  <label>Volumen <input type="range" id="optVolumen" min="0" max="1" step="0.05"></label>
+  <hr>
+  <button id="btnTablero2">Tablero <span class="valor">corridas, sesiones…</span></button>
+  <button id="btnNueva">Conversacion nueva <span class="valor">chat</span></button>
+  <button id="btnParar">Parar a og <span class="valor">Esc</span></button>
+  <hr>
+  <button id="btnSalir">Cerrar og</button>
+</div>
+
+<div id="abajo">
+  <div id="hilo" aria-live="polite"></div>
+  <div id="entrada">
+    <textarea id="caja" rows="1" placeholder="Escribele a og..."></textarea>
+    <button class="boton" id="btnEnviar" title="Enviar" aria-label="Enviar">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M13 6l6 6-6 6"/></svg>
+    </button>
+  </div>
+  <div id="estado"></div>
+</div>
+
+<script src="interrumpir.js"></script>
+<script type="module">
+import { crearOrbe } from './orbe.js';
+
+const $ = (id) => document.getElementById(id);
+const orbe = crearOrbe($('orbe'));
+
+// ───────────────────────── estado general ─────────────────────────
+const st = { enLlamada: false, pensandoFuera: false, pensandoChat: false, rotando: false };
+function actualizarOrbe() {
+  let e = 'reposo';
+  if (st.rotando) e = 'rotando';
+  else if (audio.reproduciendo) e = 'hablando';
+  else if (st.pensandoFuera || st.pensandoChat) e = 'pensando';
+  else if (st.enLlamada) e = 'escuchando';
+  orbe.ponerEstado(e);
+}
+const estado = (t) => { $('estado').textContent = t || ''; };
+
+// ───────────────────────── conversacion ─────────────────────────
+const hilo = $('hilo');
+const pegadoAbajo = () => hilo.scrollHeight - hilo.scrollTop - hilo.clientHeight < 40;
+function burbuja(quien, texto, canal) {
+  const abajo = pegadoAbajo();
+  if (canal) {
+    const c = document.createElement('div');
+    c.className = 'canal ' + quien;
+    c.textContent = canal;
+    hilo.appendChild(c);
+  }
+  const d = document.createElement('div');
+  d.className = 'msg ' + quien;
+  if (quien === 'og') pintarMd(d, texto); else d.textContent = texto;
+  hilo.appendChild(d);
+  if (abajo) hilo.scrollTop = hilo.scrollHeight;
+  return d;
+}
+// Markdown minimo (**negrita**, `codigo`) armado con nodos de texto: nunca innerHTML,
+// porque lo que og repite puede venir de una pagina o de otra sesion.
+function pintarMd(nodo, texto) {
+  while (nodo.firstChild) nodo.removeChild(nodo.firstChild);
+  const partes = String(texto).split(/(\*\*[^*\n]+\*\*|`[^`\n]+`)/g);
+  for (const p of partes) {
+    if (/^\*\*[^*\n]+\*\*$/.test(p)) { const b = document.createElement('b'); b.textContent = p.slice(2, -2); nodo.append(b); }
+    else if (/^`[^`\n]+`$/.test(p)) { const c = document.createElement('code'); c.textContent = p.slice(1, -1); nodo.append(c); }
+    else if (p) nodo.append(document.createTextNode(p));
+  }
+}
+function cambiarTexto(el, texto) {
+  const abajo = pegadoAbajo();
+  if (el.classList.contains('og')) pintarMd(el, texto); else el.textContent = texto;
+  if (abajo) hilo.scrollTop = hilo.scrollHeight;
+}
+function separador(t) {
+  const d = document.createElement('div');
+  d.className = 'separador';
+  d.textContent = t;
+  hilo.appendChild(d);
+}
+
+// El historial sale del diario comun: tambien lo hablado por Telegram o por voz
+og.historial().then((lineas) => {
+  if (lineas.length) {
+    separador('lo ultimo que hablaron');
+    for (const l of lineas) burbuja(l.quien === 'yo' ? 'yo' : 'og', l.texto, l.canal && l.canal !== 'chat' ? l.canal : '');
+    separador('ahora');
+  }
+  hilo.scrollTop = hilo.scrollHeight;
+});
+
+// ───────────────────────── tarjetas ─────────────────────────
+// Lo que og muestra ademas de hablar: avisos, opciones para elegir, la spec
+// para aprobar y las acciones que va a hacer (con unos segundos para cancelar).
+const el = (tag, cls, texto) => { const e = document.createElement(tag); if (cls) e.className = cls; if (texto !== undefined) e.textContent = texto; return e; };
+function agregarTarjeta(nodo, clave) {
+  const abajo = pegadoAbajo();
+  // Una spec que se corrige reemplaza a su tarjeta anterior en vez de apilarse
+  if (clave) { const vieja = hilo.querySelector(`[data-clave="${CSS.escape(clave)}"]`); if (vieja) vieja.remove(); nodo.dataset.clave = clave; }
+  hilo.appendChild(nodo);
+  if (abajo || clave) hilo.scrollTop = hilo.scrollHeight;
+}
+
+function tarjetaAviso(t) {
+  const d = el('div', `tarjeta aviso ${t.prioridad || 'normal'}`);
+  d.append(el('span', 'punto'), el('div', '', t.texto));
+  agregarTarjeta(d);
+}
+
+function tarjetaOpciones(t) {
+  const d = el('div', 'tarjeta');
+  d.append(el('h4', '', t.titulo));
+  const lista = el('div', 'opciones');
+  const botones = [];
+  for (const o of t.opciones) {
+    const b = el('button', 'opcion' + (o.n === t.recomendada ? ' recomendada' : ''));
+    if (o.n === t.recomendada) b.append(el('span', 'sello', 'recomendada'));
+    b.append(el('b', '', `${o.n}. ${o.label}`), el('span', '', o.summary));
+    if (o.pros) b.append(el('small', '', '+ ' + o.pros));
+    if (o.cons) b.append(el('small', '', '– ' + o.cons));
+    b.onclick = () => {
+      if (ocupado) return;
+      botones.forEach((x) => { x.disabled = true; });
+      b.classList.add('elegida');
+      caja.value = `Elijo la opcion ${o.n}: ${o.label}.`;
+      mandar();
+    };
+    botones.push(b);
+    lista.append(b);
+  }
+  d.append(lista);
+  if (t.porque) d.append(el('div', 'porque', 'Por que la recomiendo: ' + t.porque));
+  agregarTarjeta(d);
+}
+
+const ESTADO_DOC = { pendiente: 'sin aprobar', aprobada: 'aprobada', reemplazada: 'cambio: aprobar de nuevo' };
+function tarjetaSpec(t) {
+  const d = el('div', 'tarjeta');
+  const h = el('h4');
+  h.append(el('span', '', `${t.secciones[0].titulo || 'Spec'} · ${t.proyecto}`), el('span', 'estado-doc ' + t.estado, ESTADO_DOC[t.estado] || t.estado));
+  d.append(h);
+  for (const s of t.secciones.filter((x) => x.n > 0)) {
+    const det = el('details', 'seccion');
+    const sum = el('summary');
+    sum.append(el('span', 'num', String(s.n)), el('span', '', s.titulo));
+    det.append(sum, el('div', 'cuerpo', s.cuerpo));
+    d.append(det);
+  }
+  const pie = el('div', 'pie');
+  const comentar = el('button', '', 'Comentar una seccion');
+  comentar.onclick = () => { caja.value = 'Sobre la seccion '; caja.focus(); };
+  const aprobar = el('button', 'primario', t.estado === 'aprobada' ? 'Aprobada' : 'Aprobar');
+  aprobar.disabled = t.estado === 'aprobada';
+  aprobar.onclick = async () => {
+    aprobar.disabled = true;
+    const r = await og.aprobarSpec(t.ruta, t.rel);
+    if (!r.ok) { aprobar.disabled = false; aprobar.textContent = 'No se pudo'; }
+  };
+  pie.append(comentar, aprobar);
+  d.append(pie);
+  agregarTarjeta(d, 'spec:' + t.ruta + ':' + t.rel);
+}
+
+const acciones = new Map();
+function tarjetaAccion(t) {
+  const d = el('div', 'tarjeta accion');
+  const h = el('h4');
+  h.append(el('span', '', t.titulo), el('span', 'estado-doc pendiente', 'en unos segundos'));
+  const barra = el('div', 'barra'); const i = el('i'); barra.append(i);
+  const pie = el('div', 'pie');
+  const cancelar = el('button', '', 'Cancelar');
+  cancelar.onclick = () => { og.cancelarAccion(t.id); cancelar.disabled = true; };
+  pie.append(cancelar);
+  d.append(h, el('div', 'detalle', t.detalle), barra, pie);
+  agregarTarjeta(d);
+  acciones.set(t.id, { d, h, cancelar, barra });
+  requestAnimationFrame(() => { i.style.transitionDuration = t.ms + 'ms'; i.style.width = '0%'; });
+}
+function finAccion(m) {
+  const a = acciones.get(m.id);
+  if (!a) return;
+  a.cancelar.remove();
+  a.barra.remove();
+  a.h.lastChild.textContent = m.texto === 'Cancelado.' ? 'cancelada' : 'hecha';
+  a.h.lastChild.className = 'estado-doc ' + (m.texto === 'Cancelado.' ? 'reemplazada' : 'aprobada');
+  a.d.append(el('div', 'resultado', m.texto));
+  acciones.delete(m.id);
+}
+
+function tarjeta(t) {
+  if (t.tipo === 'aviso') tarjetaAviso(t);
+  else if (t.tipo === 'opciones') tarjetaOpciones(t);
+  else if (t.tipo === 'spec') tarjetaSpec(t);
+  else if (t.tipo === 'accion') tarjetaAccion(t);
+}
+
+// ───────────────────────── chat escrito ─────────────────────────
+const caja = $('caja');
+let ocupado = false, burbujaChat = null;
+async function mandar() {
+  const texto = caja.value.trim();
+  if (!texto || ocupado) return;
+  caja.value = ''; caja.style.height = '';
+  burbuja('yo', texto, '');
+  ocupado = true; st.pensandoChat = true; actualizarOrbe();
+  burbujaChat = null;
+  let r;
+  try { r = await og.preguntar(texto); } catch (e) { r = 'Se me cayo algo: ' + e.message; }
+  st.pensandoChat = false; actualizarOrbe();
+  if (r === null) { if (burbujaChat) cambiarTexto(burbujaChat, burbujaChat.textContent + ' …'); separador('la frenaste'); }
+  else if (burbujaChat) cambiarTexto(burbujaChat, r);
+  else burbuja('og', r, '');
+  burbujaChat = null;
+  ocupado = false;
+  caja.focus();
+}
+$('btnEnviar').onclick = mandar;
+caja.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); mandar(); } });
+caja.addEventListener('input', () => { caja.style.height = 'auto'; caja.style.height = Math.min(caja.scrollHeight, 120) + 'px'; });
+
+// ───────────────────────── audio: cola de frases ─────────────────────────
+// og habla frase por frase: cada mp3 se encola y suena apenas termina el anterior.
+// El orbe late con el analizador (los bajos lo empujan hacia afuera).
+const audio = { ctx: null, analizador: null, volumen: null, cola: [], fuente: null, reproduciendo: false, finHabla: 0, nivel: 0.8 };
+function prepararAudio() {
+  if (audio.ctx) return;
+  audio.ctx = new AudioContext();
+  audio.analizador = audio.ctx.createAnalyser();
+  audio.analizador.fftSize = 256;
+  audio.volumen = audio.ctx.createGain();
+  audio.volumen.gain.value = audio.nivel;
+  audio.analizador.connect(audio.volumen);      // el orbe mide antes del volumen: late igual aunque este bajito
+  audio.volumen.connect(audio.ctx.destination);
+  orbe.ponerAnalizador(audio.analizador);
+}
+function encolar(bytes, urgente = false) {
+  prepararAudio();
+  // Un aviso urgente (una sesion te necesita) pasa adelante: suena despues de la frase actual
+  if (urgente) audio.cola.unshift(bytes); else audio.cola.push(bytes);
+  if (!audio.reproduciendo) siguiente();
+}
+async function siguiente() {
+  if (!audio.cola.length) {
+    const hablaba = audio.reproduciendo;
+    audio.reproduciendo = false; audio.fuente = null; audio.finHabla = performance.now();
+    actualizarOrbe();
+    if (hablaba) og.terminoDeHablar();
+    return;
+  }
+  audio.reproduciendo = true;
+  actualizarOrbe();
+  const b = audio.cola.shift();
+  try {
+    await audio.ctx.resume();
+    const buf = await audio.ctx.decodeAudioData(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength));
+    if (!audio.reproduciendo) return;                // la callaron mientras decodificaba
+    const f = audio.ctx.createBufferSource();
+    f.buffer = buf;
+    f.connect(audio.analizador);
+    f.onended = () => { if (audio.fuente === f) siguiente(); };
+    audio.fuente = f;
+    f.start();
+  } catch (e) {
+    console.log('audio: ' + e);
+    siguiente();
+  }
+}
+function callar() {
+  audio.cola = [];
+  const f = audio.fuente;
+  audio.fuente = null;
+  if (f) { try { f.stop(); } catch {} }
+  audio.reproduciendo = false; audio.finHabla = performance.now();
+  actualizarOrbe();
+}
+
+// ───────────────────────── microfono (llamada) ─────────────────────────
+// Graba PCM con medio segundo de "pre-roll" para no comerse la primera silaba,
+// detecta cuando hablas por volumen y, tras 1,2 s de silencio, manda la frase como WAV.
+const mic = { activo: false, stream: null, nodo: null, ruido: 0.01, grabando: false, trozos: [], previo: [], ultimaVoz: 0, inicio: 0, esperando: false };
+async function empezarMicrofono() {
+  prepararAudio();
+  await audio.ctx.resume();
+  mic.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+  const src = audio.ctx.createMediaStreamSource(mic.stream);
+  mic.nodo = audio.ctx.createScriptProcessor(4096, 1, 1);
+  const mudo = audio.ctx.createGain(); mudo.gain.value = 0;   // el nodo necesita salida, pero no queremos oirnos
+  src.connect(mic.nodo); mic.nodo.connect(mudo); mudo.connect(audio.ctx.destination);
+  mic.nodo.onaudioprocess = (e) => procesarMic(new Float32Array(e.inputBuffer.getChannelData(0)));
+  mic.activo = true;
+}
+function pararMicrofono() {
+  mic.activo = false; mic.grabando = false; mic.trozos = []; mic.previo = []; mic.esperando = false;
+  corte.activo = false; corte.enVuelo = false; corte.trozos = []; detVoz.reiniciar(); bajarVolumen(false);
+  if (mic.nodo) { mic.nodo.disconnect(); mic.nodo.onaudioprocess = null; mic.nodo = null; }
+  if (mic.stream) { mic.stream.getTracks().forEach((t) => t.stop()); mic.stream = null; }
+}
+// Mientras og piensa o habla seguimos oyendo: si Davis le habla encima, og
+// baja el volumen al tiro y main decide con el texto (interrumpir.js): se
+// calla y lo escucha, o era su propio eco y sigue. El detector compara el
+// microfono con lo que og esta sonando, para no confundirse con el eco.
+const detVoz = window.Interrumpir.crearDetectorVoz();
+const corte = { trozos: [], previo: [], activo: false, enVuelo: false, timer: null };
+const bufSalida = new Float32Array(1024);
+function nivelSalida() {
+  if (!audio.analizador || !audio.reproduciendo) return 0;
+  audio.analizador.getFloatTimeDomainData(bufSalida);
+  let s = 0; for (const v of bufSalida) s += v * v;
+  return Math.sqrt(s / bufSalida.length) * audio.nivel;
+}
+function bajarVolumen(v) { if (audio.volumen) audio.volumen.gain.value = v ? audio.nivel * 0.25 : audio.nivel; }
+function escucharCorte(bloque) {
+  if (corte.enVuelo) return;
+  let s = 0; for (const v of bloque) s += v * v;
+  const rms = Math.sqrt(s / bloque.length);
+  const ms = (bloque.length / audio.ctx.sampleRate) * 1000;
+  const e = detVoz.procesar({ mic: rms, salida: nivelSalida(), ms, piso: mic.ruido * 5 });
+  if (!corte.activo) {
+    corte.previo.push(bloque);
+    while (corte.previo.length > 4) corte.previo.shift();
+  }
+  if (e === 'inicio') { corte.activo = true; corte.trozos = [...corte.previo]; bajarVolumen(true); }
+  else if (corte.activo) corte.trozos.push(bloque);
+  if (e === 'fin') {
+    corte.activo = false;
+    corte.enVuelo = true;
+    og.interrupcion(aWav(corte.trozos, audio.ctx.sampleRate));
+    corte.trozos = [];
+    clearTimeout(corte.timer);
+    corte.timer = setTimeout(() => finCorte('sin respuesta'), 8000);   // por si main no contesta
+  }
+}
+function finCorte(decision) {
+  clearTimeout(corte.timer);
+  corte.enVuelo = false; corte.activo = false; corte.trozos = [];
+  detVoz.reiniciar();
+  bajarVolumen(false);
+  if (decision !== 'ignorar' && decision !== 'sin respuesta') { mic.esperando = decision === 'seguir-con'; }
+}
+function procesarMic(bloque) {
+  if (!mic.activo) return;
+  // Mientras og piensa o habla no se escuchan preguntas (se oiria a si mismo
+  // por los parlantes); solo se escucha por si le dices que pare.
+  if (mic.esperando || audio.reproduciendo || performance.now() - audio.finHabla < 500) {
+    mic.grabando = false; mic.trozos = []; mic.previo = [];
+    return escucharCorte(bloque);
+  }
+  if (corte.activo && !corte.enVuelo) { corte.activo = false; corte.trozos = []; detVoz.reiniciar(); bajarVolumen(false); }
+  let s = 0; for (const v of bloque) s += v * v;
+  const rms = Math.sqrt(s / bloque.length);
+  const umbral = Math.max(0.012, mic.ruido * 3);
+  const ahora = performance.now();
+  if (rms > umbral) {
+    if (!mic.grabando) { mic.grabando = true; mic.trozos = [...mic.previo]; mic.inicio = ahora; og.vozEmpezo(); }
+    mic.ultimaVoz = ahora;
+  } else if (!mic.grabando) {
+    mic.ruido = mic.ruido * 0.95 + rms * 0.05;               // aprende el ruido de fondo
+  }
+  if (mic.grabando) {
+    mic.trozos.push(bloque);
+    if (ahora - mic.ultimaVoz > 1200 || ahora - mic.inicio > 30000) {
+      mic.grabando = false;
+      const dura = mic.ultimaVoz - mic.inicio;
+      const trozos = mic.trozos; mic.trozos = [];
+      if (dura > 350) { mic.esperando = true; og.frase(aWav(trozos, audio.ctx.sampleRate)); }
+    }
+  } else {
+    mic.previo.push(bloque);
+    while (mic.previo.length > Math.ceil(audio.ctx.sampleRate * 0.5 / 4096)) mic.previo.shift();
+  }
+}
+function aWav(trozos, rate) {
+  const n = trozos.reduce((a, t) => a + t.length, 0);
+  const buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf);
+  const txt = (o, t) => { for (let i = 0; i < t.length; i++) v.setUint8(o + i, t.charCodeAt(i)); };
+  txt(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); txt(8, 'WAVE'); txt(12, 'fmt ');
+  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+  txt(36, 'data'); v.setUint32(40, n * 2, true);
+  let o = 44;
+  for (const t of trozos) for (const x of t) { v.setInt16(o, Math.max(-1, Math.min(1, x)) * 0x7fff, true); o += 2; }
+  return new Uint8Array(buf);
+}
+
+$('btnLlamar').onclick = () => og.llamada(!st.enLlamada);
+
+// ───────────────────────── mensajes de main.js ─────────────────────────
+let burbujaVoz = null;
+og.alRecibir((m) => {
+  switch (m.tipo) {
+    case 'llamada':
+      st.enLlamada = m.valor;
+      $('btnLlamar').classList.toggle('activo', m.valor);
+      $('btnLlamar').title = m.valor ? 'Colgar' : 'Llamar a og (hablarle por voz)';
+      if (m.valor) empezarMicrofono().catch((e) => { console.log('microfono: ' + e); estado('no pude abrir el microfono'); });
+      else { pararMicrofono(); estado(''); }
+      actualizarOrbe();
+      break;
+    case 'estado-llamada':
+      estado(m.estado === 'pensando' ? 'pensando' : m.estado === 'hablando' ? '' : m.texto);
+      if (m.estado === 'pensando' && m.dijiste) { burbuja('yo', m.dijiste, 'voz'); burbujaVoz = null; }
+      if (m.estado === 'hablando') {
+        if (!burbujaVoz) burbujaVoz = burbuja('og', m.texto, '');
+        else cambiarTexto(burbujaVoz, m.texto);
+      }
+      break;
+    case 'frase-lista': mic.esperando = false; burbujaVoz = null; break;
+    case 'esperando': mic.esperando = m.valor; break;
+    case 'interrupcion-fin': finCorte(m.decision); break;
+    case 'despertada': sonidoDespertar(); estado('te escucho'); break;
+    case 'despertar-estado': pintarChip(m.valor); break;
+    case 'visible': orbe.pausar(!m.valor); break;
+    case 'pensar': st.pensandoFuera = m.valor; actualizarOrbe(); break;
+    case 'decir': encolar(m.audio, m.urgente); break;          // frase de la llamada, o un aviso
+    case 'tarjeta': tarjeta(m.tarjeta); break;
+    case 'accion-fin': finAccion(m); break;
+    case 'cerebro': st.rotando = m.estado === 'rotando'; if (st.rotando) estado('renovando mi contexto'); else if (!st.enLlamada) estado(''); actualizarOrbe(); break;
+    case 'ajustes': pintarAjustes(m.valor); break;
+    case 'hablar': callar(); encolar(m.audio); break;          // nota de voz de Telegram
+    case 'callar': callar(); mic.esperando = false; st.pensandoFuera = false; actualizarOrbe(); break;
+    case 'chat-pedazo':
+      // se guarda el texto crudo: lo dibujado ya no tiene los ** del markdown
+      if (!burbujaChat) { burbujaChat = burbuja('og', m.texto, ''); burbujaChat._crudo = m.texto; }
+      else { burbujaChat._crudo += m.texto; cambiarTexto(burbujaChat, burbujaChat._crudo); }
+      break;
+    case 'diario': burbuja(m.quien === 'yo' ? 'yo' : 'og', m.texto, m.canal); break;
+    case 'volumen':
+      audio.nivel = m.valor;
+      if (audio.volumen && !corte.activo && !corte.enVuelo) audio.volumen.gain.value = m.valor;
+      break;
+  }
+});
+
+// ───────────────────────── menu y ajustes ─────────────────────────
+const menu = $('menu');
+$('btnMenu').onclick = (e) => { e.stopPropagation(); menu.classList.toggle('abierto'); };
+document.addEventListener('click', (e) => { if (!menu.contains(e.target)) menu.classList.remove('abierto'); });
+function pintarAjustes(a) {
+  $('optVoz').checked = a.voz;
+  $('optVolumen').value = a.volumen;
+  $('optModeloChat').value = a.modeloChat;
+  $('optModeloVoz').value = a.modeloVoz;
+  $('optAvisosVoz').checked = a.avisosEnVoz;
+  audio.nivel = a.volumen;
+}
+og.ajustes().then(pintarAjustes);
+$('optVoz').onchange = (e) => og.ajustar({ voz: e.target.checked });
+$('optVolumen').oninput = (e) => og.ajustar({ volumen: Number(e.target.value) });
+$('optModeloChat').onchange = (e) => og.ajustar({ modeloChat: e.target.value });
+$('optModeloVoz').onchange = (e) => og.ajustar({ modeloVoz: e.target.value });
+$('optAvisosVoz').onchange = (e) => og.ajustar({ avisosEnVoz: e.target.checked });
+// ───────────────────────── "Oye og": chip, menu, sonido ─────────────────────────
+let estadoOido = { modo: 'apagado' };
+const hhmm = (t) => new Date(t).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' });
+function pintarChip(e) {
+  estadoOido = e;
+  const chip = $('chipOido');
+  let clase = e.modo, corto = 'Oye og';
+  if (e.preparando) { clase = 'preparando'; corto = 'preparando oído'; }
+  else if (e.modo === 'apagado') corto = 'oído apagado';
+  else if (e.modo === 'pausado') corto = 'pausa hasta ' + hhmm(e.hasta);
+  else if (e.modo === 'conversando') corto = 'conversando';
+  else if (e.error) { clase = 'problema'; corto = e.error === 'microfono' ? 'sin micrófono' : 'oído con problemas'; }
+  else if (!e.escuchando) { clase = 'preparando'; corto = 'preparando oído'; }
+  chip.className = 'chip ' + clase;
+  chip.querySelector('.txt').textContent = corto;
+  const accion = e.modo === 'escuchando' ? 'Clic para pausar 1 hora.' : e.modo === 'pausado' ? 'Clic para volver a escuchar.' : e.modo === 'apagado' ? 'Clic para prender.' : '';
+  chip.title = (e.texto || corto) + (accion ? '. ' + accion : '');
+  chip.setAttribute('aria-label', 'Oido de og: ' + (e.texto || corto) + (accion ? '. ' + accion : ''));
+  $('optEscuchar').checked = e.modo !== 'apagado';
+  $('btnPausar').firstChild.textContent = e.modo === 'pausado' ? 'Volver a escuchar ' : 'Pausar 1 hora ';
+  $('btnPausar').disabled = e.modo === 'apagado';
+  $('valPausa').textContent = e.modo === 'pausado' ? 'hasta ' + hhmm(e.hasta) : '';
+}
+$('chipOido').onclick = () => {
+  if (estadoOido.modo === 'escuchando') og.pausarEscucha(60 * 60 * 1000);
+  else if (estadoOido.modo === 'pausado') og.pausarEscucha(0);
+  else if (estadoOido.modo === 'apagado') og.ajustar({ escuchar: true });
+};
+$('optEscuchar').onchange = (e) => og.ajustar({ escuchar: e.target.checked });
+$('btnPausar').onclick = () => { og.pausarEscucha(estadoOido.modo === 'pausado' ? 0 : 60 * 60 * 1000); menu.classList.remove('abierto'); };
+og.arranqueWindows().then((v) => { $('optArranque').checked = v; });
+$('optArranque').onchange = (e) => og.ponerArranqueWindows(e.target.checked);
+og.voces().then((c) => {
+  const sel = $('optVozOg');
+  const elegida = c.voces.find((v) => v.id === c.defecto);
+  const op = (valor, texto) => { const o = document.createElement('option'); o.value = valor; o.textContent = texto; sel.append(o); };
+  op('defecto', 'La mejor' + (elegida ? ` (${elegida.nombre.replace(/ \(.*/, '')})` : ''));
+  for (const v of c.voces) op(v.id, v.nombre);
+  og.ajustes().then((a) => { sel.value = a.vozOg || 'defecto'; });
+});
+$('optVozOg').onchange = (e) => og.ajustar({ vozOg: e.target.value });
+$('btnProbarVoz').onclick = async () => {
+  const b = $('btnProbarVoz');
+  b.disabled = true;
+  const r = await og.probarVoz($('optVozOg').value);
+  b.disabled = false;
+  if (!r.ok) estado('no pude probar la voz');
+};
+// Al despertar: dos notas cortas, para saber que te oyo aunque no mires
+function sonidoDespertar() {
+  prepararAudio();
+  const ctx = audio.ctx;
+  ctx.resume().then(() => {
+    const t = ctx.currentTime;
+    [[660, 0, 0.09], [880, 0.1, 0.14]].forEach(([f, ini, dur]) => {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = 'sine'; o.frequency.value = f;
+      g.gain.setValueAtTime(0, t + ini);
+      g.gain.linearRampToValueAtTime(0.18 * audio.nivel, t + ini + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + ini + dur);
+      o.connect(g); g.connect(ctx.destination);
+      o.start(t + ini); o.stop(t + ini + dur + 0.02);
+    });
+  });
+}
+// Si Davis toca la ventana (tecla o clic), la conversacion ya no se esconde sola
+let ultimoAviso = 0;
+const avisarActivo = () => { const t = performance.now(); if (t - ultimoAviso > 1000) { ultimoAviso = t; og.usuarioActivo(); } };
+addEventListener('keydown', avisarActivo, true);
+addEventListener('mousedown', avisarActivo, true);
+
+$('btnTablero').onclick = () => og.abrirTablero();
+$('btnTablero2').onclick = () => { og.abrirTablero(); menu.classList.remove('abierto'); };
+$('btnNueva').onclick = () => { og.nuevaConversacion(); separador('conversacion nueva'); menu.classList.remove('abierto'); };
+$('btnParar').onclick = () => { og.parar(); menu.classList.remove('abierto'); };
+$('btnSalir').onclick = () => og.salir();
+addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') { if (menu.classList.contains('abierto')) menu.classList.remove('abierto'); else og.parar(); }
+});
+caja.focus();
+</script>
+</body>
+</html>

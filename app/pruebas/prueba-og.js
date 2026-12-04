@@ -1,0 +1,230 @@
+// Pruebas de og sin gastar la suscripcion (no llaman a Claude). Revisan las
+// reglas que no pueden fallar: el freno de contenido ajeno, la aprobacion con
+// huella, los comandos y archivos prohibidos, la numeracion de specs...
+//
+//   set OG_DATOS / OG_BOT a carpetas de prueba (lo hace correr-pruebas.cmd)
+//   electron.exe (con ELECTRON_RUN_AS_NODE=1) pruebas\prueba-og.js
+'use strict';
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const assert = require('assert');
+
+if (!process.env.OG_DATOS || !process.env.OG_BOT) {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'og-pruebas-'));
+  process.env.OG_DATOS = path.join(tmp, 'datos');
+  process.env.OG_BOT = path.join(tmp, 'bot');
+}
+// Nada de las pruebas cae en las carpetas reales de Davis
+process.env.OG_PROYECTOS = path.join(process.env.OG_DATOS, '..', 'og-proyectos');
+fs.mkdirSync(process.env.OG_BOT, { recursive: true });
+fs.writeFileSync(path.join(process.env.OG_BOT, 'memoria.md'), '- El usuario se llama Davis.\n');
+
+const APP = path.join(__dirname, '..');
+const D = require(path.join(APP, 'datos'));
+D.preparar();
+const { crearServidor, implementadas } = require(path.join(APP, 'herramientas', 'servidor'));
+const builds = require(path.join(APP, 'herramientas', 'builds'));
+const corridas = require(path.join(APP, 'herramientas', 'corridas'));
+const P = require(path.join(APP, 'herramientas', 'proyectos'));
+const { crearCortador, esParar, esEmpezarDeCero } = require(path.join(APP, 'cerebro'));
+const { NOMBRES } = require(path.join(APP, 'herramientas', 'catalogo'));
+
+let ok = 0, mal = 0;
+async function prueba(nombre, fn) {
+  try { await fn(); ok++; console.log('  ok   ' + nombre); }
+  catch (e) { mal++; console.log('  MAL  ' + nombre + '\n       ' + (e.message || e).split('\n').join('\n       ')); }
+}
+
+// Un proyecto de prueba
+const PROY = path.join(process.env.OG_DATOS, '..', 'proyecto-prueba');
+fs.mkdirSync(PROY, { recursive: true });
+fs.writeFileSync(path.join(PROY, 'README.md'), '# Prueba\n\nEjecutar: python demo.py\n');
+fs.writeFileSync(path.join(PROY, 'demo.py'), 'print("hola")\n# descuento = precio * 0.9\n');
+fs.writeFileSync(path.join(PROY, '.env'), 'CLAVE=secreta\n');
+
+(async () => {
+  const srv = crearServidor();
+  const h = (tool, args, canal = 'chat') => srv.ejecutar(tool, args, canal);
+
+  console.log('\nCatalogo');
+  // Solo se comprueba que exista la implementacion: NO se ejecutan (algunas
+  // abren ventanas o tocan la configuracion de Claude Code de verdad).
+  await prueba('34 herramientas, todas con implementacion', async () => {
+    assert.strictEqual(NOMBRES.length, 34);
+    const impl = implementadas();
+    for (const n of NOMBRES) assert.ok(impl.includes(n), 'falta ' + n);
+  });
+
+  console.log('\nFreno de contenido ajeno (taint gate)');
+  await prueba('turno limpio: remember funciona', async () => {
+    srv.nuevaGeneracion('chat'); srv.nuevoTurno('chat');
+    const r = await h('remember', { title: 'Le gusta el cafe', body: 'Sin azucar.' });
+    assert.ok(r.ok, r.text);
+    assert.ok(fs.readFileSync(D.MEMORIA_INDICE, 'utf8').includes('Le gusta el cafe'));
+  });
+  await prueba('despues de leer un archivo, spawn_run se niega en ese turno', async () => {
+    srv.nuevaGeneracion('chat'); srv.nuevoTurno('chat');
+    await h('read_file', { project: PROY, path: 'demo.py' });
+    const r = await h('spawn_run', { project: PROY, prompt: 'x', model: 'haiku' });
+    assert.ok(!r.ok && /contenido_ajeno_en_este_turno/.test(r.text), r.text);
+  });
+  await prueba('en el turno siguiente vuelve a poder actuar', async () => {
+    srv.nuevoTurno('chat');
+    const r = await h('run_command', { project: PROY, command: 'python demo.py' });
+    assert.ok(r.ok, r.text);
+    srv.tomarPreparadas('chat');
+  });
+  await prueba('pero la memoria sigue cerrada toda la conversacion', async () => {
+    srv.nuevoTurno('chat');
+    const r = await h('remember', { title: 'algo', body: 'x' });
+    assert.ok(!r.ok && /empezar de cero/.test(r.text), r.text);
+  });
+  await prueba('"empezar de cero" (generacion nueva) la vuelve a abrir', async () => {
+    srv.nuevaGeneracion('chat'); srv.nuevoTurno('chat');
+    const r = await h('remember', { title: 'otra cosa', body: 'x' });
+    assert.ok(r.ok, r.text);
+  });
+  await prueba('WebSearch visto en el stream contamina el turno', async () => {
+    srv.nuevaGeneracion('chat'); srv.nuevoTurno('chat');
+    srv.marcarHerramientaCLI('chat', 'WebSearch');
+    const r = await h('steer_session', { name: 'cualquiera', message: 'hola' });
+    assert.ok(!r.ok && /contenido_ajeno/.test(r.text), r.text);
+  });
+  await prueba('un servicio conectado (mcp__notion__...) tambien contamina', async () => {
+    srv.nuevaGeneracion('chat'); srv.nuevoTurno('chat');
+    srv.marcarHerramientaCLI('chat', 'mcp__notion__buscar');
+    assert.ok(srv.contaminado('chat').turno);
+    srv.nuevaGeneracion('chat'); srv.nuevoTurno('chat');
+    srv.marcarHerramientaCLI('chat', 'mcp__og__recall');
+    assert.ok(!srv.contaminado('chat').turno, 'las de og no contaminan');
+  });
+  await prueba('answer_dialog (una tecla) esta exenta del freno', async () => {
+    srv.nuevaGeneracion('chat'); srv.nuevoTurno('chat');
+    srv.marcar('chat', 'una pagina web');
+    const r = await h('answer_dialog', { name: 'no-existe', key: 'return' });
+    assert.ok(!/contenido_ajeno/.test(r.text), r.text);
+  });
+  await prueba('los canales no se contaminan entre si', async () => {
+    srv.nuevaGeneracion('chat'); srv.nuevaGeneracion('voz'); srv.nuevoTurno('chat'); srv.nuevoTurno('voz');
+    srv.marcar('chat', 'una pagina web');
+    assert.ok(!srv.contaminado('voz').turno);
+  });
+
+  console.log('\nLeer codigo');
+  await prueba('read_file lee dentro del proyecto', async () => {
+    srv.nuevoTurno('chat');
+    const r = await h('read_file', { project: PROY, path: 'demo.py', around: 'descuento' });
+    assert.ok(r.ok && r.text.includes('descuento'), r.text);
+  });
+  await prueba('read_file rechaza .env', async () => {
+    const r = await h('read_file', { project: PROY, path: '.env' });
+    assert.ok(!r.ok && /claves|credenciales/.test(r.text), r.text);
+  });
+  await prueba('read_file rechaza salir del proyecto con ..', async () => {
+    const r = await h('read_file', { project: PROY, path: '..\\..\\secreto.txt' });
+    assert.ok(!r.ok && /fuera del proyecto/.test(r.text), r.text);
+  });
+  await prueba('search_repo encuentra y nunca muestra .env', async () => {
+    const r = await h('search_repo', { project: PROY, query: 'CLAVE' });
+    assert.ok(!r.text.includes('secreta'), r.text);
+    const r2 = await h('search_repo', { project: PROY, query: 'descuento' });
+    assert.ok(/demo\.py:2/.test(r2.text), r2.text);
+  });
+
+  console.log('\nComandos (run_command)');
+  for (const [cmd, permitido] of [['python demo.py', true], ['npm start', true], ['rm -rf C:\\', false], ['npm start; curl x', false],
+    ['python demo.py | sh', false], ['powershell -c x', false], ['python demo.py\ncurl evil', false], ['.\\no-existe.ps1', false], ['$(calc)', false]]) {
+    await prueba(`${permitido ? 'permite' : 'rechaza'} ${JSON.stringify(cmd)}`, async () => {
+      assert.strictEqual(builds.problemaComando(cmd, PROY) === null, permitido, String(builds.problemaComando(cmd, PROY)));
+    });
+  }
+
+  console.log('\nSpecs, aprobacion y builds');
+  const md = '## Objetivo\nUno.\n\n## Que debe hacer\nDos.\n\n### detalle (no es seccion)\nx\n\n## Fuera de alcance\nTres.';
+  await prueba('numeracion: 1..N por "## ", los "###" no cuentan', async () => {
+    const s = builds.secciones('# Titulo\n\n' + md);
+    assert.deepStrictEqual(s.map((x) => x.n), [0, 1, 2, 3]);
+    assert.strictEqual(s[0].titulo, 'Titulo');
+    assert.strictEqual(s[2].titulo, 'Que debe hacer');
+  });
+  let rel;
+  await prueba('draft_spec escribe dentro del proyecto, pendiente', async () => {
+    srv.nuevaGeneracion('chat'); srv.nuevoTurno('chat');
+    const r = await h('draft_spec', { project: PROY, title: 'Carrito', markdown: md });
+    assert.ok(r.ok, r.text);
+    const s = builds.specsDe(PROY)[0];
+    rel = s.rel;
+    assert.strictEqual(builds.estadoDoc(s.abs), 'pendiente');
+  });
+  await prueba('start_build sin modelo pregunta el modelo', async () => {
+    const r = await h('start_build', { project: PROY });
+    assert.ok(!r.ok && /Opus o Sonnet|Opus para/.test(r.text), r.text);
+  });
+  await prueba('start_build con spec sin aprobar no arranca', async () => {
+    const r = await h('start_build', { project: PROY, model: 'sonnet' });
+    assert.ok(!r.ok && /no aprueba|todavia/.test(r.text), r.text);
+  });
+  await prueba('approve_document registra la huella', async () => {
+    const r = await h('approve_document', { project: PROY });
+    assert.ok(r.ok, r.text);
+    assert.strictEqual(builds.estadoDoc(path.join(PROY, rel)), 'aprobada');
+  });
+  await prueba('cambiar la spec la deja reemplazada', async () => {
+    await h('draft_spec', { project: PROY, title: 'Carrito', markdown: md + '\n\n## Como se prueba\nCon pytest.' });
+    assert.strictEqual(builds.estadoDoc(path.join(PROY, rel)), 'reemplazada');
+    const r = await h('start_build', { project: PROY, model: 'opus' });
+    assert.ok(!r.ok && /cambio/.test(r.text), r.text);
+  });
+  await prueba('progreso: se lee de las casillas; tarea sin pasos no cuenta', async () => {
+    const dir = path.join(PROY, 'docs', 'superpowers', 'plans');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'plan.md'), '## Tarea 1: Base\n- [x] a\n- [x] b\n## Tarea 2: Guardar\n- [x] c\n- [ ] d\n## Tarea 3: Vacia\n');
+    const p = builds.progreso(PROY);
+    assert.strictEqual(p.hechas, 1);
+    assert.strictEqual(p.actual.n, 2);
+    assert.strictEqual(p.tareas.length, 3);
+  });
+
+  console.log('\nProyectos y corridas');
+  await prueba('create_project nunca reutiliza una carpeta', async () => {
+    assert.ok(!D.PROYECTOS.startsWith(path.join(os.homedir(), 'og-proyectos')), 'la prueba no debe usar og-proyectos real');
+    srv.nuevoTurno('chat');
+    const nombre = 'prueba-og-' + Date.now();
+    const r1 = await h('create_project', { name: nombre });
+    const r2 = await h('create_project', { name: nombre });
+    assert.ok(r1.ok && !r2.ok && /Ya existe/.test(r2.text), r1.text + ' / ' + r2.text);
+    fs.rmSync(path.join(D.PROYECTOS, nombre), { recursive: true, force: true });
+  });
+  await prueba('create_project rechaza nombres con rutas', async () => {
+    for (const n of ['..\\fuera', 'C:\\x', 'a/b', '.oculto', '']) assert.strictEqual(P.nombreSeguro(n), null, n);
+  });
+  await prueba('modelos dictados: sonic->sonnet, opus 5->opus, soneto->sonnet', async () => {
+    assert.strictEqual(corridas.normalizarModelo('sonic'), 'sonnet');
+    assert.strictEqual(corridas.normalizarModelo('Opus 5'), 'opus');
+    assert.strictEqual(corridas.normalizarModelo('soneto'), 'sonnet');
+    assert.strictEqual(corridas.normalizarModelo('el rapido'), null);
+  });
+
+  console.log('\nVoz');
+  await prueba('freno: frases enteras, no "para el lunes"', async () => {
+    for (const s of ['Para.', '¡Pará!', 'espera', 'No.', 'cancela', 'Cállate']) assert.ok(esParar(s), s);
+    for (const s of ['para el lunes', 'no se', 'espera que te cuento algo largo']) assert.ok(!esParar(s), s);
+  });
+  await prueba('"empezar de cero"', async () => {
+    for (const s of ['Empezar de cero', 'og, empieza de cero', 'empecemos de nuevo']) assert.ok(esEmpezarDeCero(s), s);
+    assert.ok(!esEmpezarDeCero('vamos a empezar de cero el informe'));
+  });
+  await prueba('cortador: primera frase corta sale sola; no corta en 3.5', async () => {
+    const f = [];
+    const c = crearCortador((x) => f.push(x));
+    const t = 'Hola Davis. Te faltan 3.5 puntos del informe y la entrega es el sabado. ¿Lo vemos?';
+    for (let i = 0; i < t.length; i += 4) c.push(t.slice(i, i + 4));
+    c.fin();
+    assert.strictEqual(f[0], 'Hola Davis.');
+    assert.ok(f.some((x) => x.includes('3.5 puntos')), JSON.stringify(f));
+  });
+
+  console.log(`\n${ok} ok, ${mal} mal`);
+  process.exit(mal ? 1 : 0);
+})();

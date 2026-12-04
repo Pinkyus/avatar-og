@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>og - avatar</title>
+<style>
+  html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; cursor: grab; user-select: none; }
+</style>
+<script type="importmap">
+{ "imports": { "three": "./node_modules/three/build/three.module.js" } }
+</script>
+</head>
+<body>
+<script type="module">
+import * as THREE from 'three';
+
+// ---------- escena ----------
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(1); // la ventana es chica, no vale la pena dibujar a mas resolucion
+renderer.setSize(innerWidth, innerHeight);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, 0.1, 100);
+camera.position.set(0, 1.5, 9.2);
+camera.lookAt(0, 1.1, 0);
+
+scene.add(new THREE.HemisphereLight(0xffffff, 0xb8b0a8, 1.6));
+const sol = new THREE.DirectionalLight(0xffffff, 1.6);
+sol.position.set(-3, 5, 4);
+scene.add(sol);
+
+// ---------- materiales ----------
+const mat = (color) => new THREE.MeshStandardMaterial({ color, roughness: 0.85, flatShading: false });
+const GRIS = mat(0xa39d99);
+const CLARO = mat(0xe8e5e2);
+const NEGRO = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.4 });
+const CORAL = new THREE.MeshStandardMaterial({ color: 0xf0725e, roughness: 0.5 });
+
+function bola(r, material, pos, escala = [1, 1, 1], seg = 32) {
+  const m = new THREE.Mesh(new THREE.SphereGeometry(r, seg, Math.round(seg * 0.7)), material);
+  m.position.set(...pos);
+  m.scale.set(...escala);
+  return m;
+}
+
+// ---------- monito ----------
+const og = new THREE.Group();
+og.rotation.y = -0.35;
+scene.add(og);
+
+// cuerpo
+const cuerpo = bola(0.5, GRIS, [0, 0.55, 0], [1, 1.05, 0.9]);
+og.add(cuerpo);
+og.add(bola(0.2, GRIS, [-0.25, 0.12, 0.15], [1, 0.8, 1.2]));
+og.add(bola(0.2, GRIS, [0.25, 0.12, 0.15], [1, 0.8, 1.2]));
+
+// brazos (pivote en el hombro)
+function brazo(lado) {
+  const g = new THREE.Group();
+  g.position.set(0.45 * lado, 0.78, 0.05);
+  const m = new THREE.Mesh(new THREE.CapsuleGeometry(0.13, 0.25, 6, 12), GRIS);
+  m.material = GRIS;
+  m.position.y = -0.22;
+  g.add(m);
+  g.rotation.z = 0.45 * lado;
+  og.add(g);
+  return g;
+}
+const brazoIzq = brazo(-1);
+const brazoDer = brazo(1);
+
+// cola
+const colaG = new THREE.Group();
+colaG.position.set(0, 0.35, -0.42);
+const curvaCola = new THREE.CatmullRomCurve3([
+  new THREE.Vector3(0, 0, 0),
+  new THREE.Vector3(-0.3, -0.15, -0.25),
+  new THREE.Vector3(-0.7, -0.05, -0.2),
+  new THREE.Vector3(-1.0, 0.25, 0.0),
+  new THREE.Vector3(-1.05, 0.6, 0.15),
+  new THREE.Vector3(-0.85, 0.75, 0.25),
+]);
+colaG.add(new THREE.Mesh(new THREE.TubeGeometry(curvaCola, 30, 0.06, 8), GRIS));
+og.add(colaG);
+
+// cabeza
+const cabeza = new THREE.Group();
+cabeza.position.set(0, 1.6, 0);
+og.add(cabeza);
+const H = (y) => y - 1.6; // coordenadas relativas a la cabeza
+
+cabeza.add(bola(1, GRIS, [0, 0, 0], [1.1, 0.95, 1], 22));
+// cara clara en forma de corazon
+cabeza.add(bola(0.42, CLARO, [-0.33, H(1.75), 0.82], [1, 0.85, 0.45]));
+cabeza.add(bola(0.42, CLARO, [0.33, H(1.75), 0.82], [1, 0.85, 0.45]));
+cabeza.add(bola(0.62, CLARO, [0, H(1.42), 0.8], [1.15, 0.7, 0.5]));
+// orejas
+for (const s of [-1, 1]) {
+  cabeza.add(bola(0.32, GRIS, [1.08 * s, 0, 0], [0.5, 1, 1]));
+  cabeza.add(bola(0.21, CLARO, [1.17 * s, 0, 0.02], [0.35, 1, 1]));
+}
+
+// ojos
+const ojos = [];
+for (const s of [-1, 1]) {
+  const o = bola(0.075, NEGRO, [0.36 * s, H(1.72), 1.03], [1, 1.15, 0.5], 14);
+  ojos.push(o);
+  cabeza.add(o);
+}
+
+// lentes coral
+function marco(cx) {
+  const w = 0.27, h = 0.17, r = 0.07, z = 1.1;
+  const p = [];
+  const esquinas = [[w - r, h - r, 0], [-(w - r), h - r, 90], [-(w - r), -(h - r), 180], [w - r, -(h - r), 270]];
+  for (const [x, y, a0] of esquinas)
+    for (let i = 0; i <= 4; i++) {
+      const a = (a0 + i * 22.5) * Math.PI / 180;
+      p.push(new THREE.Vector3(cx + x + r * Math.cos(a), H(1.73) + y + r * Math.sin(a), z - (cx * cx) * 0.25));
+    }
+  const curva = new THREE.CatmullRomCurve3(p, true);
+  return new THREE.Mesh(new THREE.TubeGeometry(curva, 60, 0.025, 8, true), CORAL);
+}
+cabeza.add(marco(-0.36), marco(0.36));
+const puente = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.2, 8), CORAL);
+puente.rotation.z = Math.PI / 2;
+puente.position.set(0, H(1.75), 1.1);
+cabeza.add(puente);
+
+// boca en w
+const puntosW = [[-0.2, 0.04], [-0.16, -0.03], [-0.09, -0.05], [-0.03, -0.01], [0, 0.02], [0.03, -0.01], [0.09, -0.05], [0.16, -0.03], [0.2, 0.04]]
+  .map(([x, y]) => new THREE.Vector3(x, H(1.47) + y, 1.15 - x * x * 1.6));
+cabeza.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(puntosW), 40, 0.018, 6), NEGRO));
+// boca abierta (para hablar)
+const bocaAbierta = bola(0.1, NEGRO, [0, H(1.38), 1.1], [1.2, 0.01, 0.4], 14);
+cabeza.add(bocaAbierta);
+
+// ---------- estados ----------
+const estado = { hablando: false, pensando: false, saludoHasta: 0, caminando: false, giro: -0.35 };
+let proximoParpadeo = 2;
+const reloj = new THREE.Clock();
+
+window.og = {
+  hablar: (v = true) => { estado.hablando = v; },
+  pensar: (v = true) => { estado.pensando = v; },
+  saludar: () => { estado.saludoHasta = reloj.getElapsedTime() + 2.2; },
+};
+addEventListener('keydown', (e) => {
+  if (e.key === 't') estado.hablando = !estado.hablando;
+  if (e.key === 'p') estado.pensando = !estado.pensando;
+  if (e.key === 's') window.og.saludar();
+});
+setTimeout(() => window.og.saludar(), 600);
+
+// ---------- voz: reproduce el audio y mide el volumen para mover la boca ----------
+let ctxAudio, analizador, muestras, volumenNodo, volumenActual = 0.8, fuente = null, saltoHasta = 0;
+async function hablarAudio(bytes) {
+  ctxAudio ??= new AudioContext();
+  if (!analizador) {
+    analizador = ctxAudio.createAnalyser();
+    analizador.fftSize = 1024;
+    muestras = new Float32Array(analizador.fftSize);
+    volumenNodo = ctxAudio.createGain();
+    volumenNodo.gain.value = volumenActual;
+    analizador.connect(volumenNodo);              // la boca mide antes del volumen: se mueve igual aunque este bajito
+    volumenNodo.connect(ctxAudio.destination);
+  }
+  await ctxAudio.resume();
+  const buf = await ctxAudio.decodeAudioData(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
+  if (fuente) fuente.stop();
+  fuente = ctxAudio.createBufferSource();
+  fuente.buffer = buf;
+  fuente.connect(analizador);
+  fuente.onended = () => { fuente = null; estado.hablando = false; finHabla = performance.now(); window.puente?.terminoDeHablar(); };
+  estado.pensando = false;
+  estado.hablando = true;
+  fuente.start();
+}
+function volumen() {
+  if (!fuente || !analizador) return null;
+  analizador.getFloatTimeDomainData(muestras);
+  let s = 0;
+  for (const v of muestras) s += v * v;
+  return Math.sqrt(s / muestras.length);
+}
+
+// ---------- llamada: escuchar el microfono y cortar frases ----------
+// Graba PCM con medio segundo de "pre-roll" para no comerse la primera silaba, detecta
+// cuando hablas por volumen y, tras 1,2 s de silencio, manda la frase como WAV.
+const mic = { activo: false, stream: null, nodo: null, ruido: 0.01, grabando: false, trozos: [], previo: [], ultimaVoz: 0, inicio: 0, esperando: false,
+              // para el "para" por voz mientras piensa o habla
+              cortando: false, trozosCorte: [], inicioCorte: 0, ultimaVozCorte: 0, corteEnVuelo: false };
+let finHabla = 0;
+async function empezarMicrofono() {
+  ctxAudio ??= new AudioContext();
+  await ctxAudio.resume();
+  mic.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+  const src = ctxAudio.createMediaStreamSource(mic.stream);
+  mic.nodo = ctxAudio.createScriptProcessor(4096, 1, 1);
+  const mudo = ctxAudio.createGain(); mudo.gain.value = 0;   // el nodo necesita salida, pero no queremos oirnos
+  src.connect(mic.nodo); mic.nodo.connect(mudo); mudo.connect(ctxAudio.destination);
+  mic.nodo.onaudioprocess = (e) => procesarMic(new Float32Array(e.inputBuffer.getChannelData(0)));
+  mic.activo = true;
+  estado.escuchando = true;
+}
+function pararMicrofono() {
+  mic.activo = false; mic.grabando = false; mic.trozos = []; mic.previo = []; mic.esperando = false;
+  mic.cortando = false; mic.trozosCorte = []; mic.corteEnVuelo = false;
+  estado.escuchando = false;
+  if (mic.nodo) { mic.nodo.disconnect(); mic.nodo.onaudioprocess = null; mic.nodo = null; }
+  if (mic.stream) { mic.stream.getTracks().forEach((t) => t.stop()); mic.stream = null; }
+}
+// Mientras og piensa o habla seguimos oyendo, pero SOLO para frenarla: frases
+// muy cortas y con un umbral mas alto, porque su propia voz se cuela por los
+// parlantes. Lo que no sea una palabra de freno lo descarta main.js.
+function escucharCorte(bloque) {
+  if (mic.corteEnVuelo) return;
+  let s = 0; for (const v of bloque) s += v * v;
+  const rms = Math.sqrt(s / bloque.length);
+  const umbral = Math.max(0.03, mic.ruido * 6);
+  const ahora = performance.now();
+  if (rms > umbral) {
+    if (!mic.cortando) { mic.cortando = true; mic.trozosCorte = []; mic.inicioCorte = ahora; }
+    mic.ultimaVozCorte = ahora;
+  }
+  if (!mic.cortando) return;
+  mic.trozosCorte.push(bloque);
+  if (ahora - mic.inicioCorte > 2200) {            // parrafo largo: no es un "para"
+    mic.cortando = false; mic.trozosCorte = [];
+    return;
+  }
+  if (ahora - mic.ultimaVozCorte > 600) {          // se callo: a ver que dijo
+    mic.cortando = false;
+    const trozos = mic.trozosCorte; mic.trozosCorte = [];
+    if (mic.ultimaVozCorte - mic.inicioCorte > 150) {
+      mic.corteEnVuelo = true;
+      window.puente.interrupcion(aWav(trozos, ctxAudio.sampleRate));
+      setTimeout(() => { mic.corteEnVuelo = false; }, 2500);
+    }
+  }
+}
+
+function procesarMic(bloque) {
+  if (!mic.activo) return;
+  // Mientras pienso o hablo no escucho preguntas (me oiria a mi misma por los
+  // parlantes); solo escucho por si me dices que pare.
+  if (mic.esperando || fuente || performance.now() - finHabla < 500) {
+    mic.grabando = false; mic.trozos = []; mic.previo = [];
+    return escucharCorte(bloque);
+  }
+  mic.cortando = false; mic.trozosCorte = [];
+  let s = 0; for (const v of bloque) s += v * v;
+  const rms = Math.sqrt(s / bloque.length);
+  const umbral = Math.max(0.012, mic.ruido * 3);
+  const ahora = performance.now();
+  if (rms > umbral) {
+    if (!mic.grabando) { mic.grabando = true; mic.trozos = [...mic.previo]; mic.inicio = ahora; }
+    mic.ultimaVoz = ahora;
+  } else if (!mic.grabando) {
+    mic.ruido = mic.ruido * 0.95 + rms * 0.05;               // aprende el ruido de fondo
+  }
+  if (mic.grabando) {
+    mic.trozos.push(bloque);
+    if (ahora - mic.ultimaVoz > 1200 || ahora - mic.inicio > 30000) {
+      mic.grabando = false;
+      const dura = mic.ultimaVoz - mic.inicio;
+      const trozos = mic.trozos; mic.trozos = [];
+      if (dura > 350) { mic.esperando = true; window.puente.frase(aWav(trozos, ctxAudio.sampleRate)); }
+    }
+  } else {
+    mic.previo.push(bloque);
+    while (mic.previo.length > Math.ceil(ctxAudio.sampleRate * 0.5 / 4096)) mic.previo.shift();
+  }
+}
+function aWav(trozos, rate) {
+  const n = trozos.reduce((a, t) => a + t.length, 0);
+  const buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf);
+  const txt = (o, t) => { for (let i = 0; i < t.length; i++) v.setUint8(o + i, t.charCodeAt(i)); };
+  txt(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); txt(8, 'WAVE'); txt(12, 'fmt ');
+  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+  txt(36, 'data'); v.setUint32(40, n * 2, true);
+  let o = 44;
+  for (const t of trozos) for (const x of t) { v.setInt16(o, Math.max(-1, Math.min(1, x)) * 0x7fff, true); o += 2; }
+  return new Uint8Array(buf);
+}
+
+if (window.puente) {
+  window.puente.alRecibir((msg) => {
+    if (msg.tipo === 'llamada') {
+      if (msg.valor) empezarMicrofono().catch((e) => console.log('microfono: ' + e));
+      else pararMicrofono();
+    }
+    if (msg.tipo === 'frase-lista') mic.esperando = false;
+    if (msg.tipo === 'pensar') {
+      if (!msg.valor && estado.pensando) saltoHasta = reloj.getElapsedTime() + 0.5; // saltito al terminar
+      estado.pensando = msg.valor;
+    }
+    if (msg.tipo === 'saludar') window.og.saludar();
+    if (msg.tipo === 'volumen') { volumenActual = msg.valor; if (volumenNodo) volumenNodo.gain.value = msg.valor; }
+    if (msg.tipo === 'encendido' && !msg.valor && fuente) fuente.stop();
+    if (msg.tipo === 'callar') {                  // le dijiste "para" mientras hablaba
+      if (fuente) { try { fuente.stop(); } catch {} }
+      estado.hablando = false; estado.pensando = false; mic.esperando = false;
+    }
+    if (msg.tipo === 'caminar') estado.caminando = msg.valor;
+    // lado 1: el monito quedo a la derecha de lo que mira, asi que gira hacia la izquierda
+    if (msg.tipo === 'mirar') estado.giro = msg.lado === 0 ? -0.35 : -0.7 * msg.lado;
+    if (msg.tipo === 'hablar') hablarAudio(msg.audio).then(() => console.log('hablando')).catch((e) => console.log('error audio: ' + e));
+  });
+  // arrastrar la ventana con el raton
+  addEventListener('mousedown', (e) => { if (e.button === 0) window.puente.arrastre(true); });
+  addEventListener('mouseup', () => window.puente.arrastre(false));
+  addEventListener('blur', () => window.puente.arrastre(false));
+  addEventListener('dblclick', () => window.og.saludar());
+}
+
+const suave = (a, b, k) => a + (b - a) * k;
+let inclinacion = 0, bocaY = 0.01;
+
+function animar() {
+  const t = reloj.getElapsedTime();
+
+  // respirar y flotar
+  cuerpo.scale.y = 1.05 * (1 + 0.025 * Math.sin(t * 2));
+  const salto = t < saltoHasta ? 0.35 * Math.sin((saltoHasta - t) / 0.5 * Math.PI) : 0;
+  const paso = estado.caminando ? 0.12 * Math.abs(Math.sin(t * 9)) : 0;
+  og.position.y = 0.04 * Math.sin(t * 2) + salto + paso;
+  og.rotation.y = suave(og.rotation.y, estado.giro, 0.06);
+  og.rotation.z = estado.caminando ? 0.06 * Math.sin(t * 9) : suave(og.rotation.z, 0, 0.1);
+
+  // cabeza: balanceo + inclinacion al pensar
+  inclinacion = suave(inclinacion, estado.pensando ? 0.28 : (mic.grabando ? -0.14 : 0), 0.08); // te escucha ladeando la cabeza
+  cabeza.rotation.z = 0.05 * Math.sin(t * 0.8) + inclinacion;
+  cabeza.rotation.x = 0.03 * Math.sin(t * 1.3) - (estado.pensando ? 0.08 : 0);
+
+  // parpadeo
+  if (t > proximoParpadeo) {
+    const f = (t - proximoParpadeo) / 0.14;
+    const y = f < 1 ? 1.15 * Math.abs(1 - 2 * f) + 0.05 : 1.15;
+    for (const o of ojos) o.scale.y = y;
+    if (f >= 1) proximoParpadeo = t + 2.5 + Math.random() * 3;
+  }
+
+  // brazo derecho: saludo o reposo
+  if (t < estado.saludoHasta) brazoDer.rotation.z = suave(brazoDer.rotation.z, 2.5 + 0.35 * Math.sin(t * 12), 0.25);
+  else if (estado.pensando) brazoDer.rotation.z = suave(brazoDer.rotation.z, 2.9, 0.08); // mano a la cabeza
+  else brazoDer.rotation.z = suave(brazoDer.rotation.z, 0.45 + 0.05 * Math.sin(t * 2), 0.1);
+  brazoIzq.rotation.z = -0.45 - 0.05 * Math.sin(t * 2);
+
+  // cola
+  colaG.rotation.y = 0.3 * Math.sin(t * 1.5);
+  colaG.rotation.x = 0.1 * Math.sin(t * 1.1);
+
+  // boca
+  const vol = volumen();
+  let objetivo = 0;
+  if (vol !== null) objetivo = Math.min(0.85, vol * 6);
+  else if (estado.hablando) objetivo = 0.15 + 0.6 * Math.abs(Math.sin(t * 13) * Math.sin(t * 7.3));
+  bocaY = suave(bocaY, objetivo, objetivo > bocaY ? 0.5 : 0.15); // abre rapido, cierra suave
+  bocaAbierta.scale.y = Math.max(bocaY, 0.001);
+  bocaAbierta.visible = bocaY > 0.03;
+
+  renderer.render(scene, camera);
+  // 30 cuadros por segundo si hace algo, 15 si solo respira: se ve igual y gasta mucho menos
+  const activo = estado.hablando || estado.caminando || estado.pensando || t < estado.saludoHasta || t < saltoHasta;
+  setTimeout(animar, activo ? 33 : 66);
+}
+animar();
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+</script>
+</body>
+</html>
