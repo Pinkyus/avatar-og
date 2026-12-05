@@ -40,9 +40,11 @@ const { crearDespertar } = require('./despertar');
 const { decidirInterrupcion } = require('./interrumpir');
 
 // La app de Claude virtualiza esta carpeta; la ruta UNC lee siempre la real.
+// C:\Users\<usuario>\AppData\Local -> \\localhost\C$\Users\<usuario>\AppData\Local
+const LOCAL = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
 const CANDIDATAS = [
-  '\\\\localhost\\C$\\Users\\josse\\AppData\\Local\\ClaudeTelegramBot',
-  path.join(process.env.LOCALAPPDATA || '', 'ClaudeTelegramBot'),
+  path.join('\\\\localhost\\' + LOCAL.replace(/^([A-Za-z]):/, '$1$$'), 'ClaudeTelegramBot'),
+  path.join(LOCAL, 'ClaudeTelegramBot'),
 ];
 const DATOS_BOT = CANDIDATAS.find((d) => { try { return fs.existsSync(path.join(d, 'bot.log')); } catch { return false; } }) || CANDIDATAS[1];
 const LOG = path.join(DATOS_BOT, 'bot.log');

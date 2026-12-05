@@ -6,7 +6,8 @@
 const { spawn } = require('child_process');
 const path = require('path');
 
-const PY = 'C:\\Users\\josse\\AppData\\Local\\Programs\\Python\\Python312\\python.exe';
+const PY = path.join(process.env.LOCALAPPDATA || path.join(require('os').homedir(), 'AppData', 'Local'),
+  'Programs', 'Python', 'Python312', 'python.exe');
 
 function procesoVivo(script, traza, { cmd = PY, args = null, env = process.env, alEvento = () => {}, alTerminar = () => {} } = {}) {
   let proc = null, listo = null;

@@ -16,8 +16,7 @@ const path = require('path');
 const { execFile } = require('child_process');
 const D = require('../datos');
 const P = require('./proyectos');
-
-const PY = 'C:\\Users\\josse\\AppData\\Local\\Programs\\Python\\Python312\\python.exe';
+const { PY } = require('../proceso-vivo');
 
 // Estados derivados de una conversacion
 const E = { NUEVA: 'nueva', NECESITA: 'necesita_a_davis', TRABAJANDO: 'trabajando', INACTIVA: 'inactiva', TERMINADA: 'terminada', DESCONOCIDA: 'desconocida' };

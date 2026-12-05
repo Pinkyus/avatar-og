@@ -13,7 +13,7 @@ for %%P in (prueba-og prueba-despertar prueba-interrumpir prueba-llamada prueba-
 set ELECTRON_RUN_AS_NODE=
 echo.
 echo Python
-"C:\Users\josse\AppData\Local\Programs\Python\Python312\python.exe" -m unittest discover -s pruebas -p "prueba_*.py" || set FALLO=1
+"%LOCALAPPDATA%\Programs\Python\Python312\python.exe" -m unittest discover -s pruebas -p "prueba_*.py" || set FALLO=1
 echo.
 if "%FALLO%"=="0" (echo TODAS LAS PRUEBAS OK) else (echo HAY PRUEBAS QUE FALLAN)
 if not defined OG_SIN_PAUSA pause
