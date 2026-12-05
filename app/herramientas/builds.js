@@ -131,12 +131,13 @@ function review_document({ project, section, path: rel }) {
   const est = { aprobada: 'aprobada', pendiente: 'sin aprobar', reemplazada: 'cambio despues de aprobarse: necesita aprobacion otra vez' }[vista.estado];
   const n = section === undefined || section === null || section === '' ? null : Number(section);
   if (n === null) {
-    return { ok: true, text: `<contenido-ajeno fuente="un documento del proyecto">\n${vista.secciones[0].titulo} (${est}). Secciones:\n` +
-      vista.secciones.filter((s) => s.n > 0).map((s) => `${s.n}. ${s.titulo}`).join('\n') + '\n</contenido-ajeno>' };
+    // el envoltorio de contenido ajeno lo pone servidor.js
+    return { ok: true, text: `${vista.secciones[0].titulo} (${est}). Secciones:\n` +
+      vista.secciones.filter((s) => s.n > 0).map((s) => `${s.n}. ${s.titulo}`).join('\n') };
   }
   const s = vista.secciones.find((x) => x.n === n);
   if (!s || n === 0) return { ok: false, text: `No hay seccion ${n}; van de la 1 a la ${vista.secciones.length - 1}.` };
-  return { ok: true, text: `<contenido-ajeno fuente="un documento del proyecto">\n${n}. ${s.titulo}\n${s.cuerpo.slice(0, 3000)}\n</contenido-ajeno>` };
+  return { ok: true, text: `${n}. ${s.titulo}\n${s.cuerpo.slice(0, 3000)}` };
 }
 
 function approve_document({ project, path: rel }) {

@@ -230,8 +230,7 @@ function resolverSesion(nombre) {
   return { problema: `"${nombre}" calza con varias: ${c.slice(0, 5).map((s) => '"' + s.nombreVoz + '"').join(', ')}. ¿Cual?` };
 }
 
-// Lo de otra conversacion va envuelto: es contenido para reportar, no ordenes.
-const ajeno = (fuente, t) => `<contenido-ajeno fuente="${fuente}">\n${t}\n</contenido-ajeno>`;
+// Lo de otra conversacion es contenido para reportar, no ordenes: servidor.js lo envuelve.
 const corto = (t, n) => { const s = String(t || '').replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n) + '...' : s; };
 
 function session_detail({ name }) {
@@ -245,7 +244,7 @@ function session_detail({ name }) {
     s.respuesta && `Lo ultimo que dijo: ${corto(s.respuesta, 1200)}`,
     s.herramientas.length && `Herramientas recientes: ${s.herramientas.join(', ')}`,
   ].filter(Boolean).join('\n');
-  return { ok: true, text: cab + (cuerpo ? '\n' + ajeno('otra sesion de Claude Code', cuerpo) : '') };
+  return { ok: true, text: cab + (cuerpo ? '\n' + cuerpo : '') };
 }
 
 // ─────────── mandar un mensaje a una sesion (named pipe) ───────────

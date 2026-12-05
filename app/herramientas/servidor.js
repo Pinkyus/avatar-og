@@ -46,6 +46,13 @@ const ESCRIBEN_MEMORIA = new Set(['remember', 'project_note', 'write_journal']);
 
 const MAX_TEXTO = 6000;
 
+// El UNICO envoltorio de lo ajeno. Una etiqueta escrita por otro dentro del
+// texto se neutraliza: no puede cerrar el envoltorio ni abrir uno falso.
+function ajeno(fuente, texto) {
+  const limpio = String(texto).replace(/<(\s*\/?\s*contenido-ajeno)/gi, '&lt;$1');
+  return `<contenido-ajeno fuente="${fuente}">\n${limpio}\n</contenido-ajeno>`;
+}
+
 function crearServidor({ traza = () => {}, alUsar = () => {} } = {}) {
   const estado = {};        // canal -> { turno: fuente|null, generacion: fuente|null }
   const preparadas = {};    // canal -> [acciones preparadas en este turno]
@@ -93,6 +100,7 @@ function crearServidor({ traza = () => {}, alUsar = () => {} } = {}) {
     }
     let text = String(r.text || '');
     if (text.length > MAX_TEXTO) text = text.slice(0, MAX_TEXTO) + '\n(...recortado)';
+    if (CONTAMINAN[tool] && r.ok) text = ajeno(CONTAMINAN[tool], text);
     return { ok: Boolean(r.ok), text, image: r.image };
   }
 
@@ -131,4 +139,4 @@ function crearServidor({ traza = () => {}, alUsar = () => {} } = {}) {
   return api;
 }
 
-module.exports = { crearServidor, CONTAMINAN, ACTUAN, ESCRIBEN_MEMORIA, implementadas: () => Object.keys(HANDLERS) };
+module.exports = { crearServidor, ajeno, CONTAMINAN, ACTUAN, ESCRIBEN_MEMORIA, implementadas: () => Object.keys(HANDLERS) };
