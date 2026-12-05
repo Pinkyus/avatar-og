@@ -307,7 +307,8 @@ function enable_session_inbox() {
   if (cfg === null && fs.existsSync(archivo)) return { ok: false, text: 'No pude leer la configuracion de Claude Code (JSON invalido); no la toco.' };
   const nuevo = { ...(cfg || {}), crossSessionInbound: 'accept' };
   try {
-    if (fs.existsSync(archivo)) fs.copyFileSync(archivo, archivo + '.antes-de-og');
+    // el respaldo es el original: una segunda llamada no lo pisa
+    if (fs.existsSync(archivo) && !fs.existsSync(archivo + '.antes-de-og')) fs.copyFileSync(archivo, archivo + '.antes-de-og');
     D.escribirJSON(archivo, nuevo);
   } catch (e) { return { ok: false, text: 'No pude escribir la configuracion: ' + e.message }; }
   return { ok: true, text: 'Listo: las sesiones aceptan mensajes de og sin pedir aprobacion (respalde la configuracion anterior).' };
