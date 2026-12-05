@@ -37,7 +37,7 @@ async function prueba(nombre, fn) {
 }
 
 // Un proyecto de prueba
-const PROY = path.join(process.env.OG_DATOS, '..', 'proyecto-prueba');
+const PROY = path.join(process.env.OG_PROYECTOS, 'proyecto-prueba');   // dentro de og-proyectos: resolver no acepta carpetas temporales
 fs.mkdirSync(PROY, { recursive: true });
 fs.writeFileSync(path.join(PROY, 'README.md'), '# Prueba\n\nEjecutar: python demo.py\n');
 fs.writeFileSync(path.join(PROY, 'demo.py'), 'print("hola")\n# descuento = precio * 0.9\n');

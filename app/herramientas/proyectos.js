@@ -115,8 +115,9 @@ function listar({ fresco = false } = {}) {
 function resolver(referencia) {
   const ref = String(referencia || '').trim();
   if (!ref) return { problema: '¿En que proyecto?' };
-  // Una ruta absoluta que existe se acepta tal cual
+  // Una ruta absoluta que existe se acepta tal cual, salvo carpetas que no son proyectos
   if (path.isAbsolute(ref) && fs.existsSync(ref) && fs.statSync(ref).isDirectory()) {
+    if (carpetaPrivada(ref)) return { problema: 'Esa carpeta no es un proyecto: no la toco.' };
     recordar(ref);
     return { proyecto: { nombre: path.basename(ref), ruta: path.resolve(ref) } };
   }
@@ -151,11 +152,41 @@ function nombreSeguro(nombre) {
   return n.replace(/\s+/g, '-');
 }
 
-// ¿`ruta` esta DENTRO de `raiz`? Resolviendo ambas (.., mayusculas, rutas absolutas).
+// La ruta real: sigue junctions y symlinks. Si no existe, la del ancestro que si existe + el resto.
+function real(p) {
+  let x = p, resto = '';
+  for (;;) {
+    try { return path.join(fs.realpathSync.native(x), resto); } catch {}
+    const padre = path.dirname(x);
+    if (padre === x) return p;
+    resto = path.join(path.basename(x), resto);
+    x = padre;
+  }
+}
+const contiene = (r, p) => {
+  r = r.toLowerCase(); p = p.toLowerCase();
+  return p === r || p.startsWith(r.endsWith(path.sep) ? r : r + path.sep);
+};
+
+// ¿`ruta` esta DENTRO de `raiz`? Resolviendo ambas (.., mayusculas, rutas absolutas)
+// y tambien sus rutas reales: una junction que sale del proyecto no cuenta como dentro.
 function dentroDe(raiz, ruta) {
-  const r = path.resolve(raiz).toLowerCase();
-  const p = path.resolve(raiz, ruta).toLowerCase();
-  return p === r || p.startsWith(r + path.sep);
+  const r = path.resolve(raiz);
+  const p = path.resolve(raiz, ruta);
+  return contiene(r, p) && contiene(real(r), real(p));
 }
 
-module.exports = { listar, resolver, nombreSeguro, dentroDe, normal, recordar, noEsProyecto };
+// Carpetas que nunca se aceptan como proyecto por ruta: el home, la raiz de una
+// unidad, AppData, carpetas con punto del home (.og, .ssh, .claude, .config) y lo
+// que noEsProyecto descarta. La carpeta de proyectos de og siempre vale.
+function carpetaPrivada(ruta) {
+  const r = path.resolve(ruta);
+  if (contiene(path.resolve(D.PROYECTOS), r)) return false;
+  const home = path.resolve(D.HOME);
+  if (r.toLowerCase() === home.toLowerCase() || r === path.parse(r).root || noEsProyecto(r)) return true;
+  const appdata = [process.env.LOCALAPPDATA, process.env.APPDATA, path.join(home, 'AppData')].filter(Boolean);
+  if (appdata.some((a) => contiene(path.resolve(a), r))) return true;
+  return contiene(home, r) && path.relative(home, r).split(path.sep).some((s) => s.startsWith('.'));
+}
+
+module.exports = { listar, resolver, nombreSeguro, dentroDe, normal, recordar, noEsProyecto, carpetaPrivada };
