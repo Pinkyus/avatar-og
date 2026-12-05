@@ -644,7 +644,7 @@ ipcMain.handle('tablero-eventos', (_e, id) => {
     const out = [];
     for (const l of crudo.split('\n').slice(-400)) {
       let m; try { m = JSON.parse(l); } catch { continue; }
-      if (m.type === 'assistant') for (const b of m.message.content || []) {
+      if (m.type === 'assistant') for (const b of (m.message && m.message.content) || []) {
         if (b.type === 'text' && b.text.trim()) out.push({ t: 'texto', v: b.text });
         if (b.type === 'tool_use') out.push({ t: 'herramienta', v: `${b.name} ${JSON.stringify(b.input).slice(0, 160)}` });
       }
