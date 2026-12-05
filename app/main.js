@@ -208,9 +208,13 @@ uso.alCruzarUmbral((texto) => avisar(texto, 'normal'));
 const VENTANA_CANCELAR_MS = 6000;
 const pendientes = new Map();   // id -> { cancelar() }
 let nAccion = 0;
+let corte = 0;   // sube con cada "para"/Esc: lo que quedaba por hacer de un turno ya no se hace
 async function procesarPreparadas(canal) {
   const lista = servidor.tomarPreparadas(canal);
+  const miCorte = corte;
+  let cortado = false;   // cancelar una accion cancela tambien las que venian despues
   for (const a of lista) {
+    if (cortado || corte !== miCorte) { traza('accion descartada (cancelaste antes): ' + a.titulo); continue; }
     const id = 'a' + (++nAccion);
     let cancelada = false;
     const fin = new Promise((resolve) => pendientes.set(id, { cancelar: () => { cancelada = true; resolve(); } }));
@@ -223,7 +227,7 @@ async function procesarPreparadas(canal) {
     enviar({ tipo: 'tarjeta', tarjeta: { tipo: 'accion', id, titulo: a.titulo, detalle: a.detalle, ms: espera } });
     await Promise.race([fin, new Promise((r) => setTimeout(r, espera))]);
     pendientes.delete(id);
-    if (cancelada) { enviar({ tipo: 'accion-fin', id, texto: 'Cancelado.' }); traza('accion cancelada: ' + a.titulo); continue; }
+    if (cancelada) { cortado = true; enviar({ tipo: 'accion-fin', id, texto: 'Cancelado.' }); traza('accion cancelada: ' + a.titulo); continue; }
     let r;
     try { r = await a.ejecutar(); } catch (e) { r = 'No resulto: ' + e.message; }
     traza('accion hecha: ' + a.titulo + ' -> ' + r);
@@ -232,6 +236,7 @@ async function procesarPreparadas(canal) {
   }
 }
 function cancelarPendientes() {
+  corte++;
   for (const p of pendientes.values()) p.cancelar();
   servidor.descartarPreparadas('chat');
   servidor.descartarPreparadas('voz');
