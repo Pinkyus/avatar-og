@@ -315,6 +315,13 @@ function enable_session_inbox() {
 
 // ─────────── apretar UNA tecla en una sesion de consola ───────────
 const TECLAS = { return: 'return', yes: 'return', enter: 'return', si: 'return', 'sí': 'return', escape: 'escape', esc: 'escape', no: 'escape' };
+// ¿Hay de verdad un dialogo esperando una tecla? Una pregunta escrita en el
+// texto no lo es (una tecla ahi escribiria en su entrada); AskUserQuestion o
+// ExitPlanMode si.
+function dialogoPendiente(s) {
+  if (s.estado !== E.NECESITA) return false;
+  return s.razon !== 'pregunta' || (s.herramientas || []).some((h) => HERRAMIENTAS_PREGUNTA.includes(h));
+}
 function answer_dialog({ name, key }) {
   const k0 = String(key || '').trim().toLowerCase();
   const k = TECLAS[k0] || (/^[1-9]$/.test(k0) ? k0 : null);
@@ -325,12 +332,18 @@ function answer_dialog({ name, key }) {
   if (!s.consola) {
     return { ok: false, text: `"${s.nombreVoz}" esta en la app de escritorio de Claude, no en una consola: ese aviso lo responde Davis en la app.` };
   }
+  if (!dialogoPendiente(s)) {
+    return { ok: false, text: `"${s.nombreVoz}" no tiene ningun dialogo esperando una tecla (${ETIQUETA[s.estado] || s.estado}): no aprieto nada a ciegas.` };
+  }
   const nombreTecla = k === 'return' ? 'Enter' : k === 'escape' ? 'Escape' : 'el ' + k;
+  // Lo que se aprueba se dice: la razon legible y, si dice mas, la cruda (waitingFor)
+  const que = razonLegible(s.razon) || 'te esta esperando';
+  const cruda = s.razon && s.razon !== 'pregunta' && razonLegible(s.razon) !== s.razon ? `: ${s.razon}` : '';
   return {
     ok: true,
     preparar: {
-      tipo: 'tecla', titulo: `Tecla para "${s.nombreVoz}"`, detalle: `Apretar ${nombreTecla}${s.razon ? ' (' + razonLegible(s.razon) + ')' : ''}`,
-      leer: `Aprieto ${nombreTecla} en ${s.nombreVoz}.`,
+      tipo: 'tecla', titulo: `Tecla para "${s.nombreVoz}"`, detalle: `Apretar ${nombreTecla} (${que}${cruda})`,
+      leer: `Aprieto ${nombreTecla} en ${s.nombreVoz}, que ${que}${cruda}.`,
       ejecutar: () => new Promise((resolve) => {
         execFile(PY, ['-I', path.join(__dirname, '..', 'tecla.py'), String(s.pid), k], { windowsHide: true, timeout: 8000 }, (err, out) => {
           const o = String(out || '').trim();
@@ -369,5 +382,5 @@ function crearVigilante({ alNecesitar, alTerminar, cadaMs = 2000, traza = () => 
 
 module.exports = {
   handlers: { list_sessions, session_detail, steer_session, enable_session_inbox, answer_dialog },
-  conversaciones, crearVigilante, registrarPropio, soltarPropio, razonLegible, postear, E,
+  conversaciones, crearVigilante, registrarPropio, soltarPropio, razonLegible, postear, dialogoPendiente, E,
 };

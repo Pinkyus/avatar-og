@@ -142,3 +142,12 @@ test('approve_document se niega si draft_spec se uso en el mismo turno', async (
   assert.ok(r2.ok, r2.text);
   assert.strictEqual(builds.estadoDoc(builds.specsDe(PROY)[0].abs), 'aprobada');
 });
+
+test('answer_dialog: solo hay dialogo si la sesion de verdad espera una tecla', () => {
+  const { dialogoPendiente, E } = require(path.join(APP, 'herramientas', 'sesiones'));
+  assert.ok(dialogoPendiente({ estado: E.NECESITA, razon: 'permission', herramientas: [] }));
+  assert.ok(dialogoPendiente({ estado: E.NECESITA, razon: null, herramientas: [] }));
+  assert.ok(dialogoPendiente({ estado: E.NECESITA, razon: 'pregunta', herramientas: ['Read', 'AskUserQuestion'] }));
+  assert.ok(!dialogoPendiente({ estado: E.NECESITA, razon: 'pregunta', herramientas: ['Read'] }), 'pregunta escrita en el texto');
+  for (const estado of [E.TRABAJANDO, E.INACTIVA, E.NUEVA, E.DESCONOCIDA]) assert.ok(!dialogoPendiente({ estado, razon: null, herramientas: [] }), estado);
+});
