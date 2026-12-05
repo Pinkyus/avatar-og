@@ -125,3 +125,20 @@ test('corrida: si claude no se puede lanzar, queda en fallo (nunca pegada en cor
   assert.ok(/No pude lanzarla/.test(C.leer(c.id).error), C.leer(c.id).error);
   assert.ok(!C.activaEn(PROY), 'no queda activa');
 });
+
+test('approve_document se niega si draft_spec se uso en el mismo turno', async () => {
+  const builds = require(path.join(APP, 'herramientas', 'builds'));
+  const md = '## Objetivo\nUno.\n\n## Como se prueba\nDos.';
+  srv.nuevaGeneracion('voz'); srv.nuevoTurno('voz');
+  const d = await h('draft_spec', { project: PROY, title: 'Huella', markdown: md }, 'voz');
+  assert.ok(d.ok, d.text);
+  const r = await h('approve_document', { project: PROY }, 'voz');
+  assert.ok(!r.ok && /spec_recien_escrita/.test(r.text), r.text);
+  assert.strictEqual(builds.estadoDoc(builds.specsDe(PROY)[0].abs), 'pendiente');
+  // otro canal no cuenta como "este turno", y en el turno siguiente si se puede
+  srv.nuevoTurno('chat');
+  srv.nuevoTurno('voz');
+  const r2 = await h('approve_document', { project: PROY }, 'voz');
+  assert.ok(r2.ok, r2.text);
+  assert.strictEqual(builds.estadoDoc(builds.specsDe(PROY)[0].abs), 'aprobada');
+});

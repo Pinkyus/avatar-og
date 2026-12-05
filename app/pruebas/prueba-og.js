@@ -165,7 +165,8 @@ fs.writeFileSync(path.join(PROY, '.env'), 'CLAVE=secreta\n');
     const r = await h('start_build', { project: PROY, model: 'sonnet' });
     assert.ok(!r.ok && /no aprueba|todavia/.test(r.text), r.text);
   });
-  await prueba('approve_document registra la huella', async () => {
+  await prueba('approve_document registra la huella (en otro turno)', async () => {
+    srv.nuevoTurno('chat');   // escrita y aprobada en el mismo turno no vale (prueba-mejoras.test.js)
     const r = await h('approve_document', { project: PROY });
     assert.ok(r.ok, r.text);
     assert.strictEqual(builds.estadoDoc(path.join(PROY, rel)), 'aprobada');
