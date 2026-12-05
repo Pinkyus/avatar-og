@@ -803,12 +803,16 @@ function revisarLog() {
   try { tam = fs.statSync(LOG).size; } catch { return; }
   if (tam < posLog) posLog = 0;
   if (tam === posLog) return;
-  const fd = fs.openSync(LOG, 'r');
-  const buf = Buffer.alloc(tam - posLog);
-  fs.readSync(fd, buf, 0, buf.length, posLog);
-  fs.closeSync(fd);
+  let texto = '';
+  try {
+    const fd = fs.openSync(LOG, 'r');
+    const buf = Buffer.alloc(tam - posLog);
+    fs.readSync(fd, buf, 0, buf.length, posLog);
+    fs.closeSync(fd);
+    texto = buf.toString('utf8');
+  } catch { return; }   // bloqueado o rotando: se lee en la proxima vuelta
   posLog = tam;
-  for (const linea of buf.toString('utf8').split(/\r?\n/)) {
+  for (const linea of texto.split(/\r?\n/)) {
     if (/^\[\d\d:\d\d:\d\d\] <\d+> /.test(linea)) enviar({ tipo: 'pensar', valor: true });
     else if (/\] (respondido|PARADO)/.test(linea)) enviar({ tipo: 'pensar', valor: false });
   }
