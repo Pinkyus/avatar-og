@@ -75,6 +75,8 @@ const FONDO = process.argv.includes('--fondo');
 if (!app.requestSingleInstanceLock()) process.exit(0);
 app.on('second-instance', (_e, argv) => { if (argv.includes('--tablero')) abrirTablero(); else if (!argv.includes('--fondo')) mostrar(); });
 const traza = (m) => { try { fs.appendFileSync(path.join(TMP, 'og.log'), `[${new Date().toLocaleTimeString()}] ${m}\n`); } catch {} };
+// og.log guarda lo que oye la llamada: no crece para siempre (se vacia al pasar ~5 MB)
+try { if (fs.statSync(path.join(TMP, 'og.log')).size > 5e6) fs.writeFileSync(path.join(TMP, 'og.log'), ''); } catch {}
 
 function enviar(msg) { if (win && !win.isDestroyed()) win.webContents.send('og', msg); }
 function alTablero() { if (tablero && !tablero.isDestroyed()) tablero.webContents.send('tablero-cambio'); }
