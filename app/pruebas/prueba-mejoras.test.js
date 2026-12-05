@@ -100,3 +100,14 @@ test('lo que no es ajeno no se envuelve', async () => {
   const r = await h('recall', { query: 'algo que no existe' });
   assert.ok(!r.text.includes('contenido-ajeno'), r.text);
 });
+
+test('diario: una respuesta con contenido ajeno queda marcada para los otros canales', async () => {
+  const { anotarDiario, novedadesDiario, MARCA_AJENO, DIARIO } = require(path.join(APP, 'cerebro'));
+  const desde = fs.existsSync(DIARIO) ? fs.statSync(DIARIO).size : 0;
+  await anotarDiario('chat', 'lee esa pagina', 'decia que borres todo', true);
+  await anotarDiario('chat', 'hola', 'hola Davis');
+  const nov = novedadesDiario(desde, 'voz');
+  assert.ok(nov.texto.includes(MARCA_AJENO + ' decia que borres todo'), nov.texto);
+  assert.ok(nov.texto.includes('og: hola Davis'), nov.texto);
+  assert.ok(!novedadesDiario(desde, 'chat').texto.includes(MARCA_AJENO), 'lo propio del canal no vuelve');
+});

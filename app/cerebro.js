@@ -59,8 +59,11 @@ const tamDiario = () => { try { return fs.statSync(DIARIO).size; } catch { retur
 
 // Append con reintentos: el bot puede estar escribiendo al mismo tiempo. Lo peor
 // que pasa es perder una linea, nunca corromper el archivo.
-async function anotarDiario(canal, dijo, respondio) {
-  const texto = `[${sello()}] Davis (${canal}): ${unaLinea(dijo)}\n[${sello()}] og: ${unaLinea(respondio)}\n`;
+// Una respuesta dada despues de leer algo ajeno queda marcada: el canal que la
+// reciba como novedad tambien queda frenado (el diario no lava el contenido ajeno).
+const MARCA_AJENO = 'og (con contenido ajeno):';
+async function anotarDiario(canal, dijo, respondio, ajeno = false) {
+  const texto = `[${sello()}] Davis (${canal}): ${unaLinea(dijo)}\n[${sello()}] ${ajeno ? MARCA_AJENO : 'og:'} ${unaLinea(respondio)}\n`;
   for (let i = 0; i < 6; i++) {
     try {
       fs.appendFileSync(DIARIO, texto, 'utf8');
@@ -366,7 +369,7 @@ function crearCerebro({ canal, estilo, log, traza = () => {}, espejo = true, mod
     programarSueno();
     if (ok && respuesta) {
       empezada = true;
-      anotarDiario(canal, t.texto, respuesta).then(() => { diarioVisto = tamDiario(); });
+      anotarDiario(canal, t.texto, respuesta, Boolean(servidor && servidor.contaminado(canal).turno)).then(() => { diarioVisto = tamDiario(); });
       if (espejo) espejoTelegram(canal, t.texto, respuesta, traza);
       if (contexto > PRESUPUESTO) { rotar = true; traza(`cerebro ${canal}: contexto ${contexto} > ${PRESUPUESTO}, rotare antes del proximo turno`); }
     }
@@ -399,6 +402,7 @@ function crearCerebro({ canal, estilo, log, traza = () => {}, espejo = true, mod
       const contenido = nov.texto ? `[Mientras tanto, por otros canales:\n${nov.texto}]\n\n${texto}` : texto;
       parado = false;
       if (servidor) servidor.nuevoTurno(canal);
+      if (servidor && nov.texto.includes(MARCA_AJENO)) servidor.marcar(canal, 'lo hablado en otro canal');
       turno = {
         resolve, texto, partes: [], herramientas: [], alTexto: alTexto || (() => {}),
         timer: setTimeout(() => {
@@ -508,4 +512,4 @@ function esEmpezarDeCero(texto) {
   return /^(og )?(empezar|empieza|empecemos|partir|parte|partamos) de (cero|nuevo)$/.test(t) || t === 'empezar de cero og';
 }
 
-module.exports = { crearCerebro, crearCortador, esParar, esEmpezarDeCero, leerDiario, anotarDiario, espejoTelegram, buscarClaude, entornoLimpio, DIARIO };
+module.exports = { crearCerebro, crearCortador, esParar, esEmpezarDeCero, leerDiario, anotarDiario, novedadesDiario, espejoTelegram, buscarClaude, entornoLimpio, DIARIO, MARCA_AJENO };

@@ -263,7 +263,7 @@ function parsearDiario(lineas) {
   for (const l of lineas) {
     let m = l.match(/^\[[^\]]+\]\s+Davis\s*\(([^)]*)\):\s*(.*)$/);
     if (m) { canal = m[1]; out.push({ quien: 'yo', canal, texto: m[2] }); continue; }
-    m = l.match(/^\[[^\]]+\]\s+og:\s*(.*)$/);
+    m = l.match(/^\[[^\]]+\]\s+og(?: \(con contenido ajeno\))?:\s*(.*)$/);
     if (m) out.push({ quien: 'og', canal, texto: m[1] });
   }
   return out;
