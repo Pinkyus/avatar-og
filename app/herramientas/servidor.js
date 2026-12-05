@@ -19,6 +19,7 @@
 //     terminar el turno y hay unos segundos para cancelar.
 const http = require('http');
 const fs = require('fs');
+const crypto = require('crypto');
 const D = require('../datos');
 const { NOMBRES } = require('./catalogo');
 
@@ -118,7 +119,9 @@ function crearServidor({ traza = () => {}, alUsar = () => {} } = {}) {
     if (req.headers.origin) return fin(403, { ok: false, text: 'origen no permitido' });
     let token = '';
     try { token = fs.readFileSync(D.TOKEN, 'utf8').trim(); } catch {}
-    if (!token || req.headers.authorization !== 'Bearer ' + token) return fin(401, { ok: false, text: 'sin token' });
+    // Comparacion en tiempo constante (timingSafeEqual exige el mismo largo: se revisa antes)
+    const esperado = Buffer.from('Bearer ' + token), dado = Buffer.from(String(req.headers.authorization || ''));
+    if (!token || dado.length !== esperado.length || !crypto.timingSafeEqual(dado, esperado)) return fin(401, { ok: false, text: 'sin token' });
     let cuerpo = '';
     req.setEncoding('utf8');
     req.on('data', (d) => { cuerpo += d; if (cuerpo.length > 2e6) req.destroy(); });

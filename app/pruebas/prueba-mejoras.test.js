@@ -151,3 +151,20 @@ test('answer_dialog: solo hay dialogo si la sesion de verdad espera una tecla', 
   assert.ok(!dialogoPendiente({ estado: E.NECESITA, razon: 'pregunta', herramientas: ['Read'] }), 'pregunta escrita en el texto');
   for (const estado of [E.TRABAJANDO, E.INACTIVA, E.NUEVA, E.DESCONOCIDA]) assert.ok(!dialogoPendiente({ estado, razon: null, herramientas: [] }), estado);
 });
+
+test('servidor: solo entra quien trae el token exacto y sin Origin', async () => {
+  const s = crearServidor();
+  const puerto = await s.iniciar();
+  const token = fs.readFileSync(D.TOKEN, 'utf8').trim();
+  const pedir = (headers) => fetch(`http://127.0.0.1:${puerto}/herramienta`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', ...headers },
+    body: JSON.stringify({ tool: 'recall', arguments: { query: 'cafe' }, canal: 'prueba' }),
+  }).then((r) => r.status);
+  try {
+    assert.strictEqual(await pedir({}), 401);
+    assert.strictEqual(await pedir({ Authorization: 'Bearer ' + token.slice(0, -1) }), 401);
+    assert.strictEqual(await pedir({ Authorization: 'Bearer ' + token + 'x' }), 401);
+    assert.strictEqual(await pedir({ Authorization: 'Bearer ' + token, Origin: 'https://evil.example' }), 403);
+    assert.strictEqual(await pedir({ Authorization: 'Bearer ' + token }), 200);
+  } finally { s.cerrar(); }
+});
