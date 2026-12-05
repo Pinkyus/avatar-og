@@ -111,3 +111,17 @@ test('diario: una respuesta con contenido ajeno queda marcada para los otros can
   assert.ok(nov.texto.includes('og: hola Davis'), nov.texto);
   assert.ok(!novedadesDiario(desde, 'chat').texto.includes(MARCA_AJENO), 'lo propio del canal no vuelve');
 });
+
+test('corrida: si claude no se puede lanzar, queda en fallo (nunca pegada en corriendo)', async () => {
+  const C = require(path.join(APP, 'herramientas', 'corridas'));
+  // Un ejecutable que no existe: spawn falla sin lanzar ningun proceso
+  const terminada = new Promise((resolve) => C.configurar({
+    buscarClaude: () => path.join(PROY, 'no-existe', 'claude.exe'), entornoLimpio: () => ({}), alTerminar: resolve,
+  }));
+  const c = C.lanzar({ proyecto: { nombre: 'proyecto-mejoras', ruta: PROY }, prompt: 'x', modelo: 'haiku' });
+  const fin = await terminada;
+  assert.strictEqual(fin.id, c.id);
+  assert.strictEqual(C.leer(c.id).estado, 'fallo');
+  assert.ok(/No pude lanzarla/.test(C.leer(c.id).error), C.leer(c.id).error);
+  assert.ok(!C.activaEn(PROY), 'no queda activa');
+});
