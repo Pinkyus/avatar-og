@@ -37,7 +37,7 @@ async function prueba(nombre, fn) {
 }
 
 // Un proyecto de prueba
-const PROY = path.join(process.env.OG_DATOS, '..', 'proyecto-prueba');
+const PROY = path.join(process.env.OG_PROYECTOS, 'proyecto-prueba');   // dentro de og-proyectos: resolver no acepta carpetas temporales
 fs.mkdirSync(PROY, { recursive: true });
 fs.writeFileSync(path.join(PROY, 'README.md'), '# Prueba\n\nEjecutar: python demo.py\n');
 fs.writeFileSync(path.join(PROY, 'demo.py'), 'print("hola")\n# descuento = precio * 0.9\n');
@@ -165,7 +165,8 @@ fs.writeFileSync(path.join(PROY, '.env'), 'CLAVE=secreta\n');
     const r = await h('start_build', { project: PROY, model: 'sonnet' });
     assert.ok(!r.ok && /no aprueba|todavia/.test(r.text), r.text);
   });
-  await prueba('approve_document registra la huella', async () => {
+  await prueba('approve_document registra la huella (en otro turno)', async () => {
+    srv.nuevoTurno('chat');   // escrita y aprobada en el mismo turno no vale (prueba-mejoras.test.js)
     const r = await h('approve_document', { project: PROY });
     assert.ok(r.ok, r.text);
     assert.strictEqual(builds.estadoDoc(path.join(PROY, rel)), 'aprobada');

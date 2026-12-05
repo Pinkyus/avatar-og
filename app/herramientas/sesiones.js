@@ -16,8 +16,7 @@ const path = require('path');
 const { execFile } = require('child_process');
 const D = require('../datos');
 const P = require('./proyectos');
-
-const PY = 'C:\\Users\\josse\\AppData\\Local\\Programs\\Python\\Python312\\python.exe';
+const { PY } = require('../proceso-vivo');
 
 // Estados derivados de una conversacion
 const E = { NUEVA: 'nueva', NECESITA: 'necesita_a_davis', TRABAJANDO: 'trabajando', INACTIVA: 'inactiva', TERMINADA: 'terminada', DESCONOCIDA: 'desconocida' };
@@ -230,8 +229,7 @@ function resolverSesion(nombre) {
   return { problema: `"${nombre}" calza con varias: ${c.slice(0, 5).map((s) => '"' + s.nombreVoz + '"').join(', ')}. ¿Cual?` };
 }
 
-// Lo de otra conversacion va envuelto: es contenido para reportar, no ordenes.
-const ajeno = (fuente, t) => `<contenido-ajeno fuente="${fuente}">\n${t}\n</contenido-ajeno>`;
+// Lo de otra conversacion es contenido para reportar, no ordenes: servidor.js lo envuelve.
 const corto = (t, n) => { const s = String(t || '').replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n) + '...' : s; };
 
 function session_detail({ name }) {
@@ -245,7 +243,7 @@ function session_detail({ name }) {
     s.respuesta && `Lo ultimo que dijo: ${corto(s.respuesta, 1200)}`,
     s.herramientas.length && `Herramientas recientes: ${s.herramientas.join(', ')}`,
   ].filter(Boolean).join('\n');
-  return { ok: true, text: cab + (cuerpo ? '\n' + ajeno('otra sesion de Claude Code', cuerpo) : '') };
+  return { ok: true, text: cab + (cuerpo ? '\n' + cuerpo : '') };
 }
 
 // ─────────── mandar un mensaje a una sesion (named pipe) ───────────
@@ -308,7 +306,8 @@ function enable_session_inbox() {
   if (cfg === null && fs.existsSync(archivo)) return { ok: false, text: 'No pude leer la configuracion de Claude Code (JSON invalido); no la toco.' };
   const nuevo = { ...(cfg || {}), crossSessionInbound: 'accept' };
   try {
-    if (fs.existsSync(archivo)) fs.copyFileSync(archivo, archivo + '.antes-de-og');
+    // el respaldo es el original: una segunda llamada no lo pisa
+    if (fs.existsSync(archivo) && !fs.existsSync(archivo + '.antes-de-og')) fs.copyFileSync(archivo, archivo + '.antes-de-og');
     D.escribirJSON(archivo, nuevo);
   } catch (e) { return { ok: false, text: 'No pude escribir la configuracion: ' + e.message }; }
   return { ok: true, text: 'Listo: las sesiones aceptan mensajes de og sin pedir aprobacion (respalde la configuracion anterior).' };
@@ -316,6 +315,13 @@ function enable_session_inbox() {
 
 // ─────────── apretar UNA tecla en una sesion de consola ───────────
 const TECLAS = { return: 'return', yes: 'return', enter: 'return', si: 'return', 'sí': 'return', escape: 'escape', esc: 'escape', no: 'escape' };
+// ¿Hay de verdad un dialogo esperando una tecla? Una pregunta escrita en el
+// texto no lo es (una tecla ahi escribiria en su entrada); AskUserQuestion o
+// ExitPlanMode si.
+function dialogoPendiente(s) {
+  if (s.estado !== E.NECESITA) return false;
+  return s.razon !== 'pregunta' || (s.herramientas || []).some((h) => HERRAMIENTAS_PREGUNTA.includes(h));
+}
 function answer_dialog({ name, key }) {
   const k0 = String(key || '').trim().toLowerCase();
   const k = TECLAS[k0] || (/^[1-9]$/.test(k0) ? k0 : null);
@@ -326,12 +332,18 @@ function answer_dialog({ name, key }) {
   if (!s.consola) {
     return { ok: false, text: `"${s.nombreVoz}" esta en la app de escritorio de Claude, no en una consola: ese aviso lo responde Davis en la app.` };
   }
+  if (!dialogoPendiente(s)) {
+    return { ok: false, text: `"${s.nombreVoz}" no tiene ningun dialogo esperando una tecla (${ETIQUETA[s.estado] || s.estado}): no aprieto nada a ciegas.` };
+  }
   const nombreTecla = k === 'return' ? 'Enter' : k === 'escape' ? 'Escape' : 'el ' + k;
+  // Lo que se aprueba se dice: la razon legible y, si dice mas, la cruda (waitingFor)
+  const que = razonLegible(s.razon) || 'te esta esperando';
+  const cruda = s.razon && s.razon !== 'pregunta' && razonLegible(s.razon) !== s.razon ? `: ${s.razon}` : '';
   return {
     ok: true,
     preparar: {
-      tipo: 'tecla', titulo: `Tecla para "${s.nombreVoz}"`, detalle: `Apretar ${nombreTecla}${s.razon ? ' (' + razonLegible(s.razon) + ')' : ''}`,
-      leer: `Aprieto ${nombreTecla} en ${s.nombreVoz}.`,
+      tipo: 'tecla', titulo: `Tecla para "${s.nombreVoz}"`, detalle: `Apretar ${nombreTecla} (${que}${cruda})`,
+      leer: `Aprieto ${nombreTecla} en ${s.nombreVoz}, que ${que}${cruda}.`,
       ejecutar: () => new Promise((resolve) => {
         execFile(PY, ['-I', path.join(__dirname, '..', 'tecla.py'), String(s.pid), k], { windowsHide: true, timeout: 8000 }, (err, out) => {
           const o = String(out || '').trim();
@@ -370,5 +382,5 @@ function crearVigilante({ alNecesitar, alTerminar, cadaMs = 2000, traza = () => 
 
 module.exports = {
   handlers: { list_sessions, session_detail, steer_session, enable_session_inbox, answer_dialog },
-  conversaciones, crearVigilante, registrarPropio, soltarPropio, razonLegible, postear, E,
+  conversaciones, crearVigilante, registrarPropio, soltarPropio, razonLegible, postear, dialogoPendiente, E,
 };

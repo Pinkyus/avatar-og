@@ -25,7 +25,7 @@ import subprocess
 import sys
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
-BOT = r"C:\Users\josse\OneDrive\Documentos\Starog\Automatización\bot-telegram"
+BOT = os.path.join(os.path.expanduser("~"), "OneDrive", "Documentos", "Starog", "Automatización", "bot-telegram")
 sys.path.insert(0, AQUI)
 sys.path.insert(0, BOT)
 sys.stdout.reconfigure(encoding="utf-8")

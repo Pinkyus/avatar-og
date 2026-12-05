@@ -3,7 +3,7 @@
 Pedido de Davis (2026-11-22): que og sea lo más parecido posible a JARVIS
 (github.com/ethanplusai/jarvis), o mejor. JARVIS solo corre en macOS, así que
 no se instala: se rehace cada capacidad en og (Electron + Node, Windows).
-Clon de referencia: `C:\Users\josse\jarvis`.
+Clon de referencia: `~\jarvis` (en la carpeta del usuario).
 
 Estado: ✅ hecho · 🔨 en esta tanda · ➖ no aplica en Windows (con motivo)
 

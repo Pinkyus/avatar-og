@@ -124,7 +124,13 @@ function lanzar({ proyecto, prompt, modelo, tipo = 'corrida', retomar = null, li
   if (limiteMs > 0) {
     v.timer = setTimeout(() => { c._porTiempo = true; matar(proc.pid); }, limiteMs);
   }
-  proc.on('exit', (code) => {
+  eventos.on('error', () => {});   // un disco lleno no tumba og
+  // 'close' (no 'exit'): llega cuando el stdout ya se leyo entero, con la linea
+  // "result" incluida. 'error' (no se pudo lanzar) tambien la cierra: una sola vez.
+  let cerrada = false;
+  const cerrar = (code, errLanzar) => {
+    if (cerrada) return;
+    cerrada = true;
     clearTimeout(v.timer);
     vivas.delete(id);
     deps.soltarPropio(proc.pid);
@@ -132,7 +138,8 @@ function lanzar({ proyecto, prompt, modelo, tipo = 'corrida', retomar = null, li
     const actual = leer(id) || c;
     if (FINALES.has(actual.estado)) return;               // ya la cancelaron
     c.terminada = new Date().toISOString();
-    if (c._porTiempo) { c.estado = 'tiempo'; c.error = `Se paso de ${Math.round(limiteMs / 60000)} minutos y la detuve.`; }
+    if (errLanzar) { c.estado = 'fallo'; c.error = 'No pude lanzarla: ' + errLanzar.message; }
+    else if (c._porTiempo) { c.estado = 'tiempo'; c.error = `Se paso de ${Math.round(limiteMs / 60000)} minutos y la detuve.`; }
     else if (resultado && !resultado.is_error && resultado.subtype === 'success') {
       c.resultado = String(resultado.result || '').slice(0, 6000);
       c.estado = pregunta(c.resultado) ? 'pregunto' : 'terminada';
@@ -143,8 +150,9 @@ function lanzar({ proyecto, prompt, modelo, tipo = 'corrida', retomar = null, li
     delete c._porTiempo;
     guardar(c);
     try { deps.alTerminar(c); } catch {}
-  });
-  proc.on('error', (e) => { c.error = e.message; });
+  };
+  proc.on('close', (code) => cerrar(code));
+  proc.on('error', (e) => cerrar(null, e));
   return c;
 }
 
@@ -195,8 +203,6 @@ function duracion(c) {
   return m < 1 ? 'menos de un minuto' : m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`;
 }
 
-const ajeno = (t) => `<contenido-ajeno fuente="la salida de una corrida">\n${t}\n</contenido-ajeno>`;
-
 // ─────────── herramientas ───────────
 function spawn_run({ project, prompt, model, resume }) {
   const r = P.resolver(project);
@@ -228,7 +234,7 @@ function run_status({ which } = {}) {
   const partes = [`${c.tipo === 'build' ? 'Build' : 'Corrida'} en ${c.proyecto} (${c.modeloReal || c.modelo}): ${ESTADOS[c.estado] || c.estado}, ${FINALES.has(c.estado) ? 'duro' : 'lleva'} ${duracion(c)}.`];
   if (c.error) partes.push(`Error: ${c.error.slice(0, 400)}`);
   const dicho = c.resultado || c.ultimo;
-  if (dicho) partes.push(ajeno(dicho.slice(-1500)));
+  if (dicho) partes.push(dicho.slice(-1500));   // el envoltorio de contenido ajeno lo pone servidor.js
   return { ok: true, text: partes.join('\n') };
 }
 

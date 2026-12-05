@@ -40,9 +40,11 @@ const { crearDespertar } = require('./despertar');
 const { decidirInterrupcion } = require('./interrumpir');
 
 // La app de Claude virtualiza esta carpeta; la ruta UNC lee siempre la real.
+// C:\Users\<usuario>\AppData\Local -> \\localhost\C$\Users\<usuario>\AppData\Local
+const LOCAL = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
 const CANDIDATAS = [
-  '\\\\localhost\\C$\\Users\\josse\\AppData\\Local\\ClaudeTelegramBot',
-  path.join(process.env.LOCALAPPDATA || '', 'ClaudeTelegramBot'),
+  path.join('\\\\localhost\\' + LOCAL.replace(/^([A-Za-z]):/, '$1$$'), 'ClaudeTelegramBot'),
+  path.join(LOCAL, 'ClaudeTelegramBot'),
 ];
 const DATOS_BOT = CANDIDATAS.find((d) => { try { return fs.existsSync(path.join(d, 'bot.log')); } catch { return false; } }) || CANDIDATAS[1];
 const LOG = path.join(DATOS_BOT, 'bot.log');
@@ -75,6 +77,8 @@ const FONDO = process.argv.includes('--fondo');
 if (!app.requestSingleInstanceLock()) process.exit(0);
 app.on('second-instance', (_e, argv) => { if (argv.includes('--tablero')) abrirTablero(); else if (!argv.includes('--fondo')) mostrar(); });
 const traza = (m) => { try { fs.appendFileSync(path.join(TMP, 'og.log'), `[${new Date().toLocaleTimeString()}] ${m}\n`); } catch {} };
+// og.log guarda lo que oye la llamada: no crece para siempre (se vacia al pasar ~5 MB)
+try { if (fs.statSync(path.join(TMP, 'og.log')).size > 5e6) fs.writeFileSync(path.join(TMP, 'og.log'), ''); } catch {}
 
 function enviar(msg) { if (win && !win.isDestroyed()) win.webContents.send('og', msg); }
 function alTablero() { if (tablero && !tablero.isDestroyed()) tablero.webContents.send('tablero-cambio'); }
@@ -208,9 +212,13 @@ uso.alCruzarUmbral((texto) => avisar(texto, 'normal'));
 const VENTANA_CANCELAR_MS = 6000;
 const pendientes = new Map();   // id -> { cancelar() }
 let nAccion = 0;
+let corte = 0;   // sube con cada "para"/Esc: lo que quedaba por hacer de un turno ya no se hace
 async function procesarPreparadas(canal) {
   const lista = servidor.tomarPreparadas(canal);
+  const miCorte = corte;
+  let cortado = false;   // cancelar una accion cancela tambien las que venian despues
   for (const a of lista) {
+    if (cortado || corte !== miCorte) { traza('accion descartada (cancelaste antes): ' + a.titulo); continue; }
     const id = 'a' + (++nAccion);
     let cancelada = false;
     const fin = new Promise((resolve) => pendientes.set(id, { cancelar: () => { cancelada = true; resolve(); } }));
@@ -223,7 +231,7 @@ async function procesarPreparadas(canal) {
     enviar({ tipo: 'tarjeta', tarjeta: { tipo: 'accion', id, titulo: a.titulo, detalle: a.detalle, ms: espera } });
     await Promise.race([fin, new Promise((r) => setTimeout(r, espera))]);
     pendientes.delete(id);
-    if (cancelada) { enviar({ tipo: 'accion-fin', id, texto: 'Cancelado.' }); traza('accion cancelada: ' + a.titulo); continue; }
+    if (cancelada) { cortado = true; enviar({ tipo: 'accion-fin', id, texto: 'Cancelado.' }); traza('accion cancelada: ' + a.titulo); continue; }
     let r;
     try { r = await a.ejecutar(); } catch (e) { r = 'No resulto: ' + e.message; }
     traza('accion hecha: ' + a.titulo + ' -> ' + r);
@@ -232,6 +240,7 @@ async function procesarPreparadas(canal) {
   }
 }
 function cancelarPendientes() {
+  corte++;
   for (const p of pendientes.values()) p.cancelar();
   servidor.descartarPreparadas('chat');
   servidor.descartarPreparadas('voz');
@@ -258,7 +267,7 @@ function parsearDiario(lineas) {
   for (const l of lineas) {
     let m = l.match(/^\[[^\]]+\]\s+Davis\s*\(([^)]*)\):\s*(.*)$/);
     if (m) { canal = m[1]; out.push({ quien: 'yo', canal, texto: m[2] }); continue; }
-    m = l.match(/^\[[^\]]+\]\s+og:\s*(.*)$/);
+    m = l.match(/^\[[^\]]+\]\s+og(?: \(con contenido ajeno\))?:\s*(.*)$/);
     if (m) out.push({ quien: 'og', canal, texto: m[1] });
   }
   return out;
@@ -639,7 +648,7 @@ ipcMain.handle('tablero-eventos', (_e, id) => {
     const out = [];
     for (const l of crudo.split('\n').slice(-400)) {
       let m; try { m = JSON.parse(l); } catch { continue; }
-      if (m.type === 'assistant') for (const b of m.message.content || []) {
+      if (m.type === 'assistant') for (const b of (m.message && m.message.content) || []) {
         if (b.type === 'text' && b.text.trim()) out.push({ t: 'texto', v: b.text });
         if (b.type === 'tool_use') out.push({ t: 'herramienta', v: `${b.name} ${JSON.stringify(b.input).slice(0, 160)}` });
       }
@@ -798,12 +807,16 @@ function revisarLog() {
   try { tam = fs.statSync(LOG).size; } catch { return; }
   if (tam < posLog) posLog = 0;
   if (tam === posLog) return;
-  const fd = fs.openSync(LOG, 'r');
-  const buf = Buffer.alloc(tam - posLog);
-  fs.readSync(fd, buf, 0, buf.length, posLog);
-  fs.closeSync(fd);
+  let texto = '';
+  try {
+    const fd = fs.openSync(LOG, 'r');
+    const buf = Buffer.alloc(tam - posLog);
+    fs.readSync(fd, buf, 0, buf.length, posLog);
+    fs.closeSync(fd);
+    texto = buf.toString('utf8');
+  } catch { return; }   // bloqueado o rotando: se lee en la proxima vuelta
   posLog = tam;
-  for (const linea of buf.toString('utf8').split(/\r?\n/)) {
+  for (const linea of texto.split(/\r?\n/)) {
     if (/^\[\d\d:\d\d:\d\d\] <\d+> /.test(linea)) enviar({ tipo: 'pensar', valor: true });
     else if (/\] (respondido|PARADO)/.test(linea)) enviar({ tipo: 'pensar', valor: false });
   }

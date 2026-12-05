@@ -18,9 +18,14 @@ const SENSIBLE = [
   /(^|[\\/])\.env(\..*)?$/i, /\.(pem|key|p12|pfx|keystore|jks|kdbx)$/i, /(^|[\\/])id_(rsa|dsa|ecdsa|ed25519)/i,
   /credential/i, /secret/i, /(^|[\\/])\.credentials\.json$/i, /token/i, /(^|[\\/])\.npmrc$/i, /(^|[\\/])\.netrc$/i,
   /(^|[\\/])\.git-credentials$/i, /(^|[\\/])config\.json$/i,
+  /(^|[\\/])\.og[\\/]/i, /conexiones\.json$/i, /mcp-.*\.json$/i, /(^|[\\/])\.git[\\/]config$/i, /hosts\.yml$/i,
+  /(^|[\\/])\.ssh[\\/]/i, /\.claude\.json$/i, /(^|[\\/])\.claude[\\/]/i,
 ];
 const BINARIO = /\.(png|jpe?g|gif|webp|ico|pdf|docx?|xlsx?|pptx?|zip|7z|rar|exe|dll|so|pyc|mp3|wav|mp4|woff2?|ttf|db|sqlite)$/i;
-const esSensible = (rel) => SENSIBLE.some((re) => re.test(rel));
+// Windows abre ".env ", ".env." y ".env::$DATA" como .env: se compara el nombre
+// sin flujos alternos (":...") ni espacios o puntos finales en cada tramo.
+const limpiarNombre = (rel) => String(rel).split(/[\\/]/).map((s) => s.replace(/:.*$/, '').replace(/[ .]+$/, '')).join('/');
+const esSensible = (rel) => SENSIBLE.some((re) => re.test(rel) || re.test(limpiarNombre(rel)));
 
 const LENGUAJES = { '.py': 'Python', '.js': 'JavaScript', '.ts': 'TypeScript', '.tsx': 'TypeScript', '.jsx': 'JavaScript',
   '.html': 'HTML', '.css': 'CSS', '.java': 'Java', '.cs': 'C#', '.cpp': 'C++', '.c': 'C', '.go': 'Go', '.rs': 'Rust',
