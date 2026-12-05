@@ -367,6 +367,8 @@ function crearCerebro({ canal, estilo, log, traza = () => {}, espejo = true, mod
     turno = null;
     clearTimeout(t.timer);
     programarSueno();
+    // Un turno que termino en error o cortado por TURNO_MAX no ejecuta lo que alcanzo a preparar
+    if (!ok && servidor) servidor.descartarPreparadas(canal);
     if (ok && respuesta) {
       empezada = true;
       anotarDiario(canal, t.texto, respuesta, Boolean(servidor && servidor.contaminado(canal).turno)).then(() => { diarioVisto = tamDiario(); });
