@@ -135,7 +135,15 @@ function limpiar(n) { while (n.firstChild) n.removeChild(n.firstChild); return n
 function estaAbajo(e, tol = 8) { return e.scrollHeight - e.scrollTop - e.clientHeight <= tol; }
 // Lo que pinta una pestana: los datos (menos la hora), lo elegido y el minuto (los "hace N min")
 function huella(datos, sel, vista, ms) { const { ahora, ...resto } = datos; return JSON.stringify([vista, sel, Math.floor(ms / 60000), resto]); }
+// Claves estables para devolver scroll y foco aunque aparezca o se vaya una caja; las repetidas se numeran
+function claves(nombres) { const n = {}; return nombres.map((k) => { n[k] = (n[k] || 0) + 1; return n[k] > 1 ? k + '#' + n[k] : k; }); }
 // </puras>
+// Nombre de una caja (.col por id, .bloque por el h2 que lo titula) o de un boton (su texto)
+function nombre(e) {
+  const h = e.previousElementSibling;
+  return e.id || (e.tagName === 'BUTTON' ? 'b:' + e.textContent : h && h.tagName === 'H2' ? 'h2:' + h.textContent : 'bloque');
+}
+function porClave(n, css) { const es = [...n.querySelectorAll(css)]; const ks = claves(es.map(nombre)); return new Map(ks.map((k, i) => [k, es[i]])); }
 function seleccionDentro(n) { const s = getSelection(); return !!s && !s.isCollapsed && n.contains(s.anchorNode); }
 
 // ───────────── Corridas ─────────────
@@ -336,12 +344,11 @@ const ultima = {};
 function pintar(v) {
   const vista = $('v-' + v), h = huella(datos, sel, v, Date.now());
   if (ultima[v] === h || seleccionDentro(vista)) return false;
-  const cajas = () => [...vista.querySelectorAll('.col, .bloque')];
-  const pos = cajas().map((c) => c.scrollTop);
-  const foco = [...vista.querySelectorAll('button')].indexOf(document.activeElement);
+  const pos = new Map([...porClave(vista, '.col, .bloque')].map(([k, c]) => [k, c.scrollTop]));
+  const foco = vista.contains(document.activeElement) && document.activeElement.tagName === 'BUTTON' ? nombre(document.activeElement) : null;
   PINTAR[v]();
-  cajas().forEach((c, i) => { if (i < pos.length) c.scrollTop = pos[i]; });
-  if (foco >= 0) { const b = vista.querySelectorAll('button')[foco]; if (b) b.focus(); }
+  for (const [k, c] of porClave(vista, '.col, .bloque')) if (pos.has(k)) c.scrollTop = pos.get(k);
+  if (foco) { const b = porClave(vista, 'button').get(foco); if (b) b.focus(); }
   ultima[v] = h;
   return true;
 }

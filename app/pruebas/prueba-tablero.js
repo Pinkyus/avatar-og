@@ -10,7 +10,7 @@ const assert = require('assert');
 const html = fs.readFileSync(path.join(__dirname, '..', 'tablero.html'), 'utf8');
 const m = html.match(/\/\/ <puras>[^\n]*\n([\s\S]*?)\/\/ <\/puras>/);
 assert.ok(m, 'tablero.html no tiene el bloque <puras>');
-const { estaAbajo, huella } = new Function(m[1] + '; return { estaAbajo, huella };')();
+const { estaAbajo, huella, claves } = new Function(m[1] + '; return { estaAbajo, huella, claves };')();
 
 let ok = 0, mal = 0;
 function prueba(nombre, fn) {
@@ -39,6 +39,13 @@ prueba('pasa un minuto: otra huella (los "hace N min")', () =>
   assert.notStrictEqual(huella(datos(T), sel, 'corridas', T), huella(datos(T), sel, 'corridas', T + 60000)));
 prueba('otra pestana: otra huella', () =>
   assert.notStrictEqual(huella(datos(T), sel, 'corridas', T), huella(datos(T), sel, 'uso', T)));
+
+prueba('claves: aparece un bloque Error y Encargo/Eventos conservan su clave', () => {
+  const antes = claves(['corridas-det', 'h2:Encargo', 'h2:Lo que va haciendo']);
+  const despues = claves(['corridas-det', 'h2:Error', 'h2:Encargo', 'h2:Lo que va haciendo']);
+  for (const k of antes) assert.ok(despues.includes(k), k);
+});
+prueba('claves repetidas se numeran (no se pisan)', () => assert.deepStrictEqual(claves(['bloque', 'bloque', 'x']), ['bloque', 'bloque#2', 'x']));
 
 console.log(`\n${ok} ok, ${mal} mal`);
 process.exit(mal ? 1 : 0);
