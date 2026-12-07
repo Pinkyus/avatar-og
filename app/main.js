@@ -116,9 +116,10 @@ function crearVentana() {
     if (modoPanel !== 'normal') return;   // el tamano del modo compacto no es el de Davis
     ajustes.tamano = win.getSize();
     // solo el tamano: lo demas en memoria puede traer cambios de prueba (OG_MODELO) que no se guardan
+    // si ajustes.json existe pero no se entiende (Davis lo esta editando), no se pisa
     try {
-      let guardados = {};
-      try { guardados = JSON.parse(fs.readFileSync(AJUSTES, 'utf8')); } catch {}
+      const guardados = fs.existsSync(AJUSTES) ? JSON.parse(fs.readFileSync(AJUSTES, 'utf8')) : {};
+      if (!guardados || typeof guardados !== 'object' || Array.isArray(guardados)) return;
       fs.writeFileSync(AJUSTES, JSON.stringify({ ...guardados, tamano: ajustes.tamano }, null, 2));
     } catch {}
   });
