@@ -272,13 +272,14 @@ fs.writeFileSync(path.join(PROY, '.env'), 'CLAVE=secreta\n');
     assert.ok(/NO lo reescribas/.test(c.prompt) && /OJO: la spec cambio/.test(c.prompt), c.prompt);
     assert.strictEqual(fs.readFileSync(PLAN, 'utf8'), antes);
   });
-  await prueba('esa sesion fallo antes de init: el reintento va sin --resume, con el plan marcado', async () => {
+  await prueba('esa sesion fallo antes de init: el reintento va sin --resume, con el plan marcado y SIN perder el aviso', async () => {
     const antes = fs.readFileSync(PLAN, 'utf8');
     const { r, c } = await retomar({ model: 'opus' });
-    assert.ok(r.ok && /sesion nueva/.test(r.text) && !/spec cambio/.test(r.text), r.text);
+    // la que llevaba el aviso murio antes de init: la base sigue siendo ses-123 con la huella vieja
+    assert.ok(r.ok && /sesion nueva/.test(r.text) && /spec cambio/.test(r.text), r.text);
     assert.ok(!argv.includes('--resume'), argv.join(' '));
     assert.strictEqual(c.modelo, 'opus');
-    assert.ok(c.prompt.includes('- [ ] d') && /primera casilla sin marcar/.test(c.prompt) && !/OJO/.test(c.prompt), c.prompt);
+    assert.ok(c.prompt.includes('- [ ] d') && /primera casilla sin marcar/.test(c.prompt) && /OJO: la spec cambio/.test(c.prompt), c.prompt);
     assert.strictEqual(fs.readFileSync(PLAN, 'utf8'), antes);
   });
   await prueba('un plan guardado fuera del proyecto se ignora', async () => {
@@ -296,6 +297,13 @@ fs.writeFileSync(path.join(PROY, '.env'), 'CLAVE=secreta\n');
     assert.ok(r.ok, r.text);
     assert.ok(!argv.includes('ses-otra'), argv.join(' '));
     assert.strictEqual(c.spec, rel);
+  });
+  await prueba('si ya trabajo una sesion con la spec nueva, no se vuelve a avisar', async () => {
+    const actual = corridas.todas()[0].sha256;
+    registro({ ...previo, id: 'build-con-spec-nueva', sesion: 'ses-nueva', sha256: actual, creada: new Date().toISOString() });
+    const { r } = await retomar();
+    assert.ok(r.ok && !/spec cambio/.test(r.text), r.text);
+    assert.strictEqual(resumeDe(argv), 'ses-nueva');
   });
   await prueba('todas las casillas marcadas: se niega', async () => {
     escribirPlan('x');

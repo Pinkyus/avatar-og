@@ -226,8 +226,11 @@ function start_build({ project, model, path: rel, resume }) {
   const sesion = previos[0].sesion || null;
   if (!sesion && !plan) return { ok: false, text: `No encuentro el plan de esa spec en ${p.nombre} (ningun plan dice "Spec: " con ella al principio) y el build anterior no guardo su sesion: no hay de donde retomar sin arriesgar seguir un plan equivocado. Lanzalo de nuevo con start_build sin resume.` };
   const planRel = plan ? path.relative(p.ruta, plan).replace(/\\/g, '/') : null;
-  // Davis re-aprobo una spec distinta desde el ultimo arranque: el build tiene que saberlo
-  const cambio = Boolean(previos[0].sha256) && previos[0].sha256 !== huella;
+  // Davis re-aprobo una spec distinta desde lo ultimo que de verdad trabajo (la corrida
+  // mas nueva que llego a tener sesion; si ninguna, la primera): el build tiene que saberlo.
+  // Un retomar que murio antes de init no cuenta, asi su aviso no se pierde.
+  const base = previos.find((c) => c.sesion) || previos[previos.length - 1];
+  const cambio = Boolean(base.sha256) && base.sha256 !== huella;
   let prompt = RETOMA_BUILD(spec, planRel);
   if (cambio) prompt += ' ' + AVISO_SPEC_CAMBIO;
   if (!sesion) {
