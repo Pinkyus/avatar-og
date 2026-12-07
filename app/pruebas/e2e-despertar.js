@@ -40,6 +40,7 @@ else:
 function lanzar(nombre, env, segundos) {
   const dir = path.join(BASE, nombre);
   for (const d of ['perfil', 'datos', 'bot', 'Inicio', 'cap']) fs.mkdirSync(path.join(dir, d), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'ajustes.json'), JSON.stringify({ escuchar: true })); // viene apagado por defecto
   const traza = path.join(dir, 'og.log');
   const e = {
     ...process.env, OG_PERFIL: path.join(dir, 'perfil'), OG_DATOS: path.join(dir, 'datos'), OG_BOT: path.join(dir, 'bot'),
@@ -53,6 +54,8 @@ function lanzar(nombre, env, segundos) {
     p.on('exit', () => {
       clearTimeout(fin);
       let t = ''; try { t = fs.readFileSync(traza, 'utf8'); } catch {}
+      // OG_CEREBRO_FALSO: ni la llamada ni el chat arrancan un claude.exe de verdad
+      if (/claude arrancado/.test(t)) { mal++; console.log(`  MAL  ${nombre}: arranco un claude real con OG_CEREBRO_FALSO`); }
       resolve({ traza: t, dir });
     });
   });

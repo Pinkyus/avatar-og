@@ -64,7 +64,7 @@ let win, tray, saliendo = false;
 
 // Ajustes que se guardan entre reinicios (los cambia el menu de la ventana)
 const AJUSTES = process.env.OG_AJUSTES || path.join(__dirname, 'ajustes.json');   // OG_AJUSTES: solo pruebas
-const ajustes = { voz: true, volumen: 0.8, modeloChat: 'opus', modeloVoz: 'sonnet', avisosEnVoz: true, escuchar: true, vozOg: 'defecto' };
+const ajustes = { voz: true, volumen: 0.8, modeloChat: 'opus', modeloVoz: 'sonnet', avisosEnVoz: true, escuchar: false, vozOg: 'defecto' };
 try { Object.assign(ajustes, JSON.parse(fs.readFileSync(AJUSTES, 'utf8'))); } catch {}
 delete ajustes.encendido;   // era del monito
 if (process.env.OG_MODELO) { ajustes.modeloChat = process.env.OG_MODELO; ajustes.modeloVoz = process.env.OG_MODELO; }   // solo pruebas (no se guarda)
@@ -103,6 +103,7 @@ function crearVentana() {
   win.webContents.on('did-finish-load', () => {
     enviar({ tipo: 'volumen', valor: ajustes.volumen });
     enviar({ tipo: 'visible', valor: win.isVisible() });   // con --fondo nace escondida: el tablero no sondea
+    actualizarBandeja();
   });
   win.once('ready-to-show', () => { if (!FONDO || process.env.OG_CAPTURA_VISIBLE) win.show(); });
   win.on('close', (e) => {
@@ -127,7 +128,8 @@ function crearVentana() {
   win.on('show', () => enviar({ tipo: 'visible', valor: true }));
   win.on('hide', () => enviar({ tipo: 'visible', valor: false }));
   win.loadFile('og.html');
-  if (process.env.OG_CAPTURA) modoCaptura(win, 'og');
+  // OG_PRUEBA_JS ejecuta JS en la ventana: solo en una og aislada (OG_PERFIL), nunca por una variable olvidada
+  if (process.env.OG_CAPTURA && process.env.OG_PERFIL) modoCaptura(win, 'og');
 }
 
 // Modo prueba: OG_CAPTURA=<carpeta> guarda capturas del panel (el tablero
@@ -297,7 +299,26 @@ const ESTILO_CHAT = [
   'una, NO repitas su contenido; una frase que remita a ella ("Te deje tres opciones; yo iria por la 2.") basta.',
 ].join('\n');
 const alEstadoCerebro = (e) => enviar({ tipo: 'cerebro', estado: e });
-const cerebroChat = crearCerebro({
+// OG_CEREBRO_FALSO=1 (solo pruebas): la llamada y el chat responden un texto fijo
+// sin llamar a Claude (ni arrancar claude.exe), para probar de punta a punta gratis.
+const cerebroDeLlamada = process.env.OG_CEREBRO_FALSO ? () => {
+  const c = { pensando: false };
+  let vivo = null;
+  c.preguntar = (t, alPedazo) => new Promise((resolve) => {
+    const r = 'Son las tres y cuarto. Si quieres te aviso cuando sea la hora de salir, o te leo lo que tienes pendiente para hoy, que no es poco. Tambien puedo revisar como va el build de og.';
+    c.pensando = true; let i = 0;
+    const paso = () => {
+      if (vivo === null) { c.pensando = false; return resolve(null); }
+      if (i >= r.length) { c.pensando = false; vivo = null; return resolve(r); }
+      alPedazo(r.slice(i, i + 12)); i += 12; vivo = setTimeout(paso, 60);
+    };
+    vivo = setTimeout(paso, 400);
+  });
+  c.parar = () => { if (vivo) { clearTimeout(vivo); vivo = null; return true; } return false; };
+  c.cerrar = () => {}; c.nuevaConversacion = () => {}; c.calentar = () => {}; c.memoriaAlDia = () => {};
+  return c;
+} : undefined;
+const cerebroChat = cerebroDeLlamada ? cerebroDeLlamada() : crearCerebro({
   canal: 'chat', estilo: ESTILO_CHAT, log: LOG, traza, servidor,
   modelo: () => ajustes.modeloChat, alEstado: alEstadoCerebro, alUso: alTablero,
 });
@@ -394,7 +415,7 @@ function aplicarOido() {
   oido.enviar(JSON.stringify({ cmd: estadoOido.deseado ? 'escuchar' : 'pausar' }));
 }
 function alEventoOido(m) {
-  if (m.evento === 'estado') { estadoOido.escuchando = m.escuchando; if (m.escuchando) estadoOido.error = ''; actualizarBandeja(); return; }
+  if (m.evento === 'estado') { traza('oido: ' + (m.escuchando ? 'escuchando "Oye og"' : 'no escucha')); estadoOido.escuchando = m.escuchando; if (m.escuchando) estadoOido.error = ''; actualizarBandeja(); return; }
   if (m.evento === 'candidato') { traza('oido: cree oir "' + m.gatillo + '"'); return; }
   if (m.evento === 'rechazado') { traza('oido: no era para mi: ' + m.texto); return; }
   if (m.evento === 'despertar') {
@@ -444,25 +465,6 @@ function prepararOido() {
 const boca = procesoVivo('voz.py', traza);
 const vozElegida = () => ajustes.vozOg || 'defecto';
 
-// OG_CEREBRO_FALSO=1 (solo pruebas): la llamada responde un texto fijo sin
-// llamar a Claude, para probar el flujo de voz de punta a punta gratis.
-const cerebroDeLlamada = process.env.OG_CEREBRO_FALSO ? () => {
-  const c = { pensando: false };
-  let vivo = null;
-  c.preguntar = (t, alPedazo) => new Promise((resolve) => {
-    const r = 'Son las tres y cuarto. Si quieres te aviso cuando sea la hora de salir, o te leo lo que tienes pendiente para hoy, que no es poco. Tambien puedo revisar como va el build de og.';
-    c.pensando = true; let i = 0;
-    const paso = () => {
-      if (vivo === null) { c.pensando = false; return resolve(null); }
-      if (i >= r.length) { c.pensando = false; vivo = null; return resolve(r); }
-      alPedazo(r.slice(i, i + 12)); i += 12; vivo = setTimeout(paso, 60);
-    };
-    vivo = setTimeout(paso, 400);
-  });
-  c.parar = () => { if (vivo) { clearTimeout(vivo); vivo = null; return true; } return false; };
-  c.cerrar = () => {}; c.nuevaConversacion = () => {}; c.calentar = () => {}; c.memoriaAlDia = () => {};
-  return c;
-} : undefined;
 
 const llamada = crearLlamada({
   tmp: TMP, log: LOG, traza, servidor, oido, boca, voz: vozElegida,
@@ -571,7 +573,10 @@ function mostrarAlCentro() {
   win.show();
   win.moveTop();
   win.focus();
-  traza('despertar: ventana al centro ' + JSON.stringify(win.getBounds()));
+  traza('despertar: ventana al centro ' + JSON.stringify({ ventana: win.getBounds(), pantalla: d }));
+  if (process.env.OG_CAPTURA && process.env.OG_PERFIL) {
+    setTimeout(async () => { try { fs.writeFileSync(path.join(process.env.OG_CAPTURA, `despierta-${Date.now()}.png`), (await win.webContents.capturePage()).toPNG()); } catch {} }, 1500);
+  }
   enviar({ tipo: 'despertada' });
 }
 let fundido = null;   // el intervalo del fundido al esconderse
