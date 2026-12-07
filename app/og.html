@@ -709,6 +709,7 @@ addEventListener('mousedown', avisarActivo, true);
 // ventana esta en la bandeja.
 const marco = $('tablero');
 let tableroVisible = true, ventanaVisible = true;
+let tableroAntes = null;   // estado del tablero antes del modo compacto (null: no esta compacto)
 function aplicarTablero() {
   document.body.classList.toggle('sin-tablero', !tableroVisible);
   $('btnTablero').setAttribute('aria-pressed', String(tableroVisible));
@@ -722,9 +723,20 @@ function alternarTablero(v = !tableroVisible) { tableroVisible = v; aplicarTable
 og.alRecibir((m) => {
   if (m.tipo === 'visible') { ventanaVisible = m.valor; aplicarTablero(); }
   else if (m.tipo === 'ver-tablero') alternarTablero(true);
+  // despertada por voz: panel compacto sin tablero; al terminar vuelve como estaba
+  else if (m.tipo === 'compacto') {
+    if (m.valor && tableroAntes === null) { tableroAntes = tableroVisible; alternarTablero(false); }
+    else if (!m.valor && tableroAntes !== null) { const v = tableroAntes; tableroAntes = null; alternarTablero(v); }
+  }
 });
-$('btnTablero').onclick = () => alternarTablero();
-$('btnTablero2').onclick = () => { alternarTablero(); menu.classList.remove('abierto'); };
+// en modo compacto, abrir el tablero le pide a main que agrande la ventana
+// Si la conversacion estaba al final, sigue al final cuando el panel cambia de ancho (compacto, angosto)
+let hiloAlFinal = true;
+hilo.addEventListener('scroll', () => { hiloAlFinal = pegadoAbajo(); });
+new ResizeObserver(() => { if (hiloAlFinal) hilo.scrollTop = hilo.scrollHeight; }).observe(hilo);
+const botonTablero = () => { if (tableroAntes !== null && !tableroVisible) og.abrirTablero(); else alternarTablero(); };
+$('btnTablero').onclick = botonTablero;
+$('btnTablero2').onclick = () => { botonTablero(); menu.classList.remove('abierto'); };
 $('btnNueva').onclick = () => { og.nuevaConversacion(); separador('conversacion nueva'); menu.classList.remove('abierto'); };
 $('btnParar').onclick = () => { og.parar(); menu.classList.remove('abierto'); };
 $('btnSalir').onclick = () => og.salir();

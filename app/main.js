@@ -152,8 +152,34 @@ function mostrar() {
 
 // El tablero ya no es otra ventana: vive en el panel. Abrirlo muestra el panel con el tablero a la vista.
 function abrirTablero() {
+  if (modoPanel === 'compacto') crecerPanel();
   mostrar();
   enviar({ tipo: 'ver-tablero' });
+}
+
+// Despertada por voz, og no tapa la pantalla: panel compacto (orbe y chat, sin
+// tablero) al centro. Si Davis abre el tablero, crece a su tamano normal; al
+// esconderse vuelve todo a como estaba (el tamano lo repone esconderVentana).
+let modoPanel = 'normal';   // normal | compacto | crecido
+function panelCompacto(area) {
+  if (modoPanel === 'crecido') return win.getBounds();
+  modoPanel = 'compacto';
+  win.setMinimumSize(380, 520);
+  enviar({ tipo: 'compacto', valor: true });
+  return { width: Math.min(520, area.width), height: Math.min(800, area.height) };
+}
+function crecerPanel() {
+  modoPanel = 'crecido';
+  const d = screen.getDisplayMatching(win.getBounds()).workArea;
+  const width = Math.min(boundsNormales.width, d.width), height = Math.min(boundsNormales.height, d.height);
+  win.setBounds({ x: Math.round(d.x + (d.width - width) / 2), y: Math.round(d.y + (d.height - height) / 2), width, height });
+  win.setMinimumSize(720, 520);
+}
+function panelNormal() {
+  if (modoPanel === 'normal') return;
+  modoPanel = 'normal';
+  win.setMinimumSize(720, 520);
+  enviar({ tipo: 'compacto', valor: false });
 }
 
 function guardarAjustes() {
@@ -525,7 +551,7 @@ function mostrarAlCentro() {
   if (!win || win.isDestroyed()) crearVentana();
   const d = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
   if (!boundsNormales) boundsNormales = win.getBounds();
-  const { width, height } = boundsNormales;
+  const { width, height } = panelCompacto(d);
   const b = { x: Math.round(d.x + (d.width - width) / 2), y: Math.round(d.y + (d.height - height) / 2), width, height };
   win.setBounds(b);
   win.setOpacity(1);
@@ -543,7 +569,7 @@ function esconderVentana(conFundido = true) {
     win.hide();
     win.setOpacity(1);
     win.setAlwaysOnTop(false);
-    if (boundsNormales) { win.setBounds(boundsNormales); boundsNormales = null; }
+    if (boundsNormales) { win.setBounds(boundsNormales); boundsNormales = null; panelNormal(); }
     traza('ventana escondida');
   };
   if (!conFundido || !win.isVisible()) return fin();
