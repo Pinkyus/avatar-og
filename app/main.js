@@ -97,7 +97,10 @@ function crearVentana() {
     webPreferences: { preload: path.join(__dirname, 'preload-og.js'), backgroundThrottling: false },
   });
   win.webContents.on('console-message', (_e, _n, msg) => traza('pagina: ' + msg));
-  win.webContents.on('did-finish-load', () => enviar({ tipo: 'volumen', valor: ajustes.volumen }));
+  win.webContents.on('did-finish-load', () => {
+    enviar({ tipo: 'volumen', valor: ajustes.volumen });
+    enviar({ tipo: 'visible', valor: win.isVisible() });   // con --fondo nace escondida: el tablero no sondea
+  });
   win.once('ready-to-show', () => { if (!FONDO || process.env.OG_CAPTURA_VISIBLE) win.show(); });
   win.on('close', (e) => {
     if (saliendo) return;
