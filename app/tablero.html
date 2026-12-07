@@ -107,6 +107,8 @@ if (!window.tablero && window.parent !== window) {
   window.tablero = parent.tablero;
   document.documentElement.classList.add('embebido');
   addEventListener('keydown', (e) => { if (e.key === 'Escape') parent.dispatchEvent(new parent.KeyboardEvent('keydown', { key: 'Escape' })); });
+  // tocar el tablero tambien cuenta como actividad de Davis (la ventana la avisa con avisarActivo)
+  for (const t of ['keydown', 'mousedown']) addEventListener(t, () => parent.dispatchEvent(new parent.MouseEvent('mousedown')), true);
 }
 // Todo lo que viene de sesiones, corridas y archivos se pinta con textContent:
 // es texto de otros y nunca se interpreta como HTML.
