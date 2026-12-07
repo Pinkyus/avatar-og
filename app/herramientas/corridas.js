@@ -22,7 +22,7 @@ const P = require('./proyectos');
 const FINALES = new Set(['terminada', 'fallo', 'tiempo', 'cancelada', 'pregunto']);
 const MAX_EVENTOS = 20 * 1024 * 1024;
 
-let deps = { buscarClaude: null, entornoLimpio: null, alCambiar: () => {}, alTerminar: () => {}, registrarPropio: () => {}, soltarPropio: () => {}, traza: () => {} };
+let deps = { spawn, buscarClaude: null, entornoLimpio: null, alCambiar: () => {}, alTerminar: () => {}, registrarPropio: () => {}, soltarPropio: () => {}, traza: () => {} };
 function configurar(d) { deps = { ...deps, ...d }; }
 
 const vivas = new Map();   // id -> { proc, timer }
@@ -81,7 +81,7 @@ function lanzar({ proyecto, prompt, modelo, tipo = 'corrida', retomar = null, li
   if (retomar) args.push('--resume', retomar);
   let proc;
   try {
-    proc = spawn(exe, args, { cwd: proyecto.ruta, env: deps.entornoLimpio(), windowsHide: true });
+    proc = deps.spawn(exe, args, { cwd: proyecto.ruta, env: deps.entornoLimpio(), windowsHide: true });
   } catch (e) {
     c.estado = 'fallo'; c.error = 'No pude lanzarla: ' + e.message; c.terminada = new Date().toISOString();
     guardar(c); deps.alTerminar(c);
