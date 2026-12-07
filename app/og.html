@@ -713,8 +713,9 @@ function aplicarTablero() {
   document.body.classList.toggle('sin-tablero', !tableroVisible);
   $('btnTablero').setAttribute('aria-pressed', String(tableroVisible));
   const quieto = !tableroVisible || !ventanaVisible;
-  if (marco.dataset.quieto === 'si' && !quieto) marco.contentWindow.refrescar?.();
-  marco.dataset.quieto = quieto ? 'si' : '';
+  const reanuda = marco.dataset.quieto === 'si' && !quieto;
+  marco.dataset.quieto = quieto ? 'si' : '';   // antes de refrescar: refrescar() no hace nada si sigue quieto
+  if (reanuda) marco.contentWindow.refrescar?.();
   dispatchEvent(new Event('resize'));   // el orbe toma el alto que dejo el tablero
 }
 function alternarTablero(v = !tableroVisible) { tableroVisible = v; aplicarTablero(); }
