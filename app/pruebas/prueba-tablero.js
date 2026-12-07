@@ -35,8 +35,8 @@ prueba('cambia un estado: otra huella', () =>
   assert.notStrictEqual(huella(datos(T), sel, 'corridas', T), huella(datos(T, 'terminada'), sel, 'corridas', T)));
 prueba('cambia lo elegido: otra huella', () =>
   assert.notStrictEqual(huella(datos(T), sel, 'corridas', T), huella(datos(T), { corridas: 'b' }, 'corridas', T)));
-prueba('pasa un minuto: otra huella (los "hace N min")', () =>
-  assert.notStrictEqual(huella(datos(T), sel, 'corridas', T), huella(datos(T), sel, 'corridas', T + 60000)));
+prueba('pasan 30 s: otra huella (los "hace N min" no se atrasan)', () =>
+  assert.notStrictEqual(huella(datos(T), sel, 'corridas', T), huella(datos(T), sel, 'corridas', T + 30000)));
 prueba('otra pestana: otra huella', () =>
   assert.notStrictEqual(huella(datos(T), sel, 'corridas', T), huella(datos(T), sel, 'uso', T)));
 

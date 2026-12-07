@@ -133,8 +133,8 @@ function limpiar(n) { while (n.firstChild) n.removeChild(n.firstChild); return n
 // <puras> (pruebas/prueba-tablero.js las carga desde aqui)
 // Abajo del todo, con unos px de tolerancia (zoom y redondeo dejan decimales)
 function estaAbajo(e, tol = 8) { return e.scrollHeight - e.scrollTop - e.clientHeight <= tol; }
-// Lo que pinta una pestana: los datos (menos la hora), lo elegido y el minuto (los "hace N min")
-function huella(datos, sel, vista, ms) { const { ahora, ...resto } = datos; return JSON.stringify([vista, sel, Math.floor(ms / 60000), resto]); }
+// Lo que pinta una pestana: los datos (menos la hora), lo elegido y cada 30 s (los "hace N min" no se atrasan mas)
+function huella(datos, sel, vista, ms) { const { ahora, ...resto } = datos; return JSON.stringify([vista, sel, Math.floor(ms / 30000), resto]); }
 // Claves estables para devolver scroll y foco aunque aparezca o se vaya una caja; las repetidas se numeran
 function claves(nombres) { const n = {}; return nombres.map((k) => { n[k] = (n[k] || 0) + 1; return n[k] > 1 ? k + '#' + n[k] : k; }); }
 // </puras>
