@@ -144,7 +144,12 @@ function nombre(e) {
   return e.id || (e.tagName === 'BUTTON' ? 'b:' + e.textContent : h && h.tagName === 'H2' ? 'h2:' + h.textContent : 'bloque');
 }
 function porClave(n, css) { const es = [...n.querySelectorAll(css)]; const ks = claves(es.map(nombre)); return new Map(ks.map((k, i) => [k, es[i]])); }
-function seleccionDentro(n) { const s = getSelection(); return !!s && !s.isCollapsed && n.contains(s.anchorNode); }
+// Texto seleccionado dentro de un .bloque de n con la ventana enfocada: no repintar (se perderia)
+function seleccionEn(n) {
+  const s = getSelection();
+  if (!s || s.isCollapsed || !document.hasFocus()) return false;
+  return [s.anchorNode, s.focusNode].some((x) => { const e = x && (x.nodeType === 1 ? x : x.parentElement); const b = e && e.closest('.bloque'); return !!b && n.contains(b); });
+}
 
 // ───────────── Corridas ─────────────
 const ALERTA = ['fallo', 'tiempo', 'pregunto'];
@@ -194,7 +199,7 @@ async function actualizarEventos() {
   const json = JSON.stringify(ev);
   const nueva = ultEv.id !== id;
   if (!nueva && ultEv.json === json) return;
-  if (!nueva && seleccionDentro(t)) return;   // no romper lo que Davis esta seleccionando
+  if (!nueva && seleccionEn(t)) return;   // no romper lo que Davis esta seleccionando
   const abajo = nueva || estaAbajo(t), pos = t.scrollTop;
   ultEv = { id, json, ev };
   llenarEventos(t, ev);
@@ -343,7 +348,7 @@ let actual = 'corridas';
 const ultima = {};
 function pintar(v) {
   const vista = $('v-' + v), h = huella(datos, sel, v, Date.now());
-  if (ultima[v] === h || seleccionDentro(vista)) return false;
+  if (ultima[v] === h || seleccionEn(vista)) return false;
   const pos = new Map([...porClave(vista, '.col, .bloque')].map(([k, c]) => [k, c.scrollTop]));
   const foco = vista.contains(document.activeElement) && document.activeElement.tagName === 'BUTTON' ? nombre(document.activeElement) : null;
   PINTAR[v]();
@@ -361,7 +366,7 @@ function ir(v) {
 document.querySelectorAll('nav button').forEach((b) => { b.onclick = () => ir(b.dataset.v); });
 async function refrescar() {
   try { datos = await tablero.datos(); } catch (e) { return; }
-  $('ahora').textContent = 'actualizado ' + new Date(datos.ahora).toLocaleTimeString('es-CL');
+  $('ahora').textContent = seleccionEn($('v-' + actual)) ? 'pausado: hay texto seleccionado' : 'actualizado ' + new Date(datos.ahora).toLocaleTimeString('es-CL');
   const nec = datos.sesiones.filter((s) => s.estado === 'necesita_a_davis').length;
   const alertas = datos.corridas.filter((c) => ALERTA.includes(c.estado) && Date.now() - Date.parse(c.terminada || c.creada) < 3 * 86400000).length;
   for (const [v, n] of [['sesiones', nec], ['corridas', alertas]]) {
