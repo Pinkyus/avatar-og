@@ -556,6 +556,7 @@ let boundsNormales = null;
 function mostrarAlCentro() {
   if (!win || win.isDestroyed()) crearVentana();
   const d = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
+  if (win.isMaximized()) win.unmaximize();   // maximizada, getBounds daria la pantalla entera
   if (!boundsNormales) boundsNormales = win.getBounds();
   const { width, height } = panelCompacto(d);
   const b = { x: Math.round(d.x + (d.width - width) / 2), y: Math.round(d.y + (d.height - height) / 2), width, height };
