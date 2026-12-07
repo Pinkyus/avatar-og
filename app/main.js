@@ -698,7 +698,7 @@ ipcMain.handle('tablero-eventos', (_e, id) => {
 });
 // Solo abre carpetas conocidas (un proyecto o una corrida): nunca una ruta cualquiera que llegue de la pagina
 ipcMain.handle('tablero-abrir', (_e, ruta) => {
-  if (typeof ruta !== 'string' || !path.isAbsolute(ruta) || !fs.existsSync(ruta)) return false;
+  if (typeof ruta !== 'string' || !path.isAbsolute(ruta) || !fs.existsSync(ruta) || !fs.statSync(ruta).isDirectory()) return false;   // solo carpetas: nunca un .bat, .exe o .lnk
   const raices = [D.CORRIDAS, ...proyectos.listar().map((p) => p.ruta)];
   if (!raices.some((r) => proyectos.dentroDe(r, ruta))) return false;
   shell.openPath(ruta);
