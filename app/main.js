@@ -87,7 +87,9 @@ function alTablero() { if (win && !win.isDestroyed()) win.webContents.send('tabl
 function crearVentana() {
   const { workArea } = screen.getPrimaryDisplay();
   // un solo panel: 1280x800 o el tamano que Davis le dejo la ultima vez (sin pasarse de la pantalla)
-  const [w0, h0] = Array.isArray(ajustes.tamano) ? ajustes.tamano : [1280, 800];
+  // ajustes.json se edita a mano: un tamano raro (texto, null) daria NaN y la ventana no se crearia
+  const t = Array.isArray(ajustes.tamano) ? ajustes.tamano : [];
+  const [w0, h0] = Number.isFinite(t[0]) && Number.isFinite(t[1]) ? t : [1280, 800];
   const ancho = Math.min(Math.max(w0, 720), workArea.width), alto = Math.min(Math.max(h0, 520), workArea.height);
   win = new BrowserWindow({
     width: ancho, height: alto, minWidth: 720, minHeight: 520,
