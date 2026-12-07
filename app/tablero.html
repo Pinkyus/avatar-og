@@ -158,7 +158,7 @@ function pintarCorridas() {
   const l = datos.corridas;
   const f = (c) => fila([pill(c.estado), document.createTextNode(` ${c.tipo === 'build' ? 'Build' : 'Corrida'} · ${c.proyecto}`)],
     (c.prompt || '').replace(/^\[[^\]]+\]\s*/, '').slice(0, 160), `${c.duracion} · ${miles(c.tokens.entrada + c.tokens.salida)} tok`, null,
-    () => { sel.corridas = c.id; pintarCorridas(); }, sel.corridas === c.id);
+    () => { if (c.id === transId) return; sel.corridas = c.id; pintarCorridas(); }, sel.corridas === c.id);   // la que ya se ve: no tocar su scroll
   const lista = limpiar($('corridas-lista'));
   const alertas = l.filter((c) => ALERTA.includes(c.estado) && Date.now() - Date.parse(c.terminada || c.creada) < 3 * 86400000);
   if (alertas.length) lista.append(panel('Necesita atencion', alertas.map(f), 'alerta'));
