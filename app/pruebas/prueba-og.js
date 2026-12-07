@@ -212,7 +212,7 @@ fs.writeFileSync(path.join(PROY, '.env'), 'CLAVE=secreta\n');
   await prueba('resume con una corrida viva en el proyecto se niega', async () => {
     srv.nuevoTurno('chat');
     assert.ok((await h('approve_document', { project: PROY })).ok);
-    const viva = { ...previo, id: 'build-vivo', estado: 'corriendo', sesion: null, creada: '2026-01-02T00:00:00.000Z' };
+    const viva = { ...previo, id: 'build-vivo', estado: 'corriendo', sesion: null, creada: '2025-12-31T00:00:00.000Z' };
     registro(viva);
     srv.nuevoTurno('chat');
     const r = await h('start_build', { project: PROY, resume: true });

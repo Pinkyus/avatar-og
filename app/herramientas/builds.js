@@ -217,7 +217,9 @@ function start_build({ project, model, path: rel, resume }) {
   const plan = planDe(p.ruta);
   const pr = progreso(p.ruta);
   if (pr && !pr.actual) return { ok: false, text: `Todas las casillas del plan de ${p.nombre} ya estan marcadas: no hay nada que retomar. Cuentale a Davis y pregunta si falta algo.` };
-  const sesion = (previos.find((c) => c.sesion) || {}).sesion || null;
+  // Solo la corrida MAS NUEVA: si su --resume fallo antes de guardar sesion, el
+  // siguiente intento cae solo en sesion nueva con el plan (sin bucle en una sesion muerta).
+  const sesion = previos[0].sesion || null;
   if (!sesion && !plan) return { ok: false, text: `El build anterior de ${p.nombre} se corto antes de escribir el plan y no guardo su sesion: no hay de donde retomar. Lanzalo de nuevo con start_build sin resume.` };
   const planRel = plan ? path.relative(p.ruta, plan).replace(/\\/g, '/') : null;
   let prompt = RETOMA_BUILD(spec, planRel);
