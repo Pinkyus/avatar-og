@@ -194,7 +194,7 @@ function start_build({ project, model, path: rel, resume }) {
   const d = documento(p, rel);
   if (d.problema) return { ok: false, text: d.problema + (resume ? '' : ' Escribela primero con draft_spec y muestrasela.') };
   // Los builds anteriores de ESTA spec, el mas nuevo primero (todas() ya viene ordenada)
-  const previos = resume ? C.todas().filter((c) => c.tipo === 'build' && c.spec === d.rel && mismaRuta(c.ruta, p.ruta)) : [];
+  const previos = resume ? C.todas().filter((c) => c.tipo === 'build' && c.spec && mismaRuta(c.ruta, p.ruta) && mismaRuta(path.resolve(p.ruta, c.spec), d.abs)) : [];
   if (resume && !previos.length) return { ok: false, text: `No hay un build anterior de esa spec en ${p.nombre} que retomar. Para empezarlo, llama start_build sin resume.` };
   const modelo = C.normalizarModelo(model) || (previos[0] && previos[0].modelo);
   if (!modelo) return { ok: false, text: '¿En que modelo corre el build, Opus para algo de verdad o Sonnet? Preguntale a Davis y llamame otra vez con su respuesta.' };
