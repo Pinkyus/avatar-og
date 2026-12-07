@@ -128,7 +128,8 @@ function crearVentana() {
   win.on('show', () => enviar({ tipo: 'visible', valor: true }));
   win.on('hide', () => enviar({ tipo: 'visible', valor: false }));
   win.loadFile('og.html');
-  if (process.env.OG_CAPTURA) modoCaptura(win, 'og');
+  // OG_PRUEBA_JS ejecuta JS en la ventana: solo en una og aislada (OG_PERFIL), nunca por una variable olvidada
+  if (process.env.OG_CAPTURA && process.env.OG_PERFIL) modoCaptura(win, 'og');
 }
 
 // Modo prueba: OG_CAPTURA=<carpeta> guarda capturas del panel (el tablero
@@ -298,7 +299,26 @@ const ESTILO_CHAT = [
   'una, NO repitas su contenido; una frase que remita a ella ("Te deje tres opciones; yo iria por la 2.") basta.',
 ].join('\n');
 const alEstadoCerebro = (e) => enviar({ tipo: 'cerebro', estado: e });
-const cerebroChat = crearCerebro({
+// OG_CEREBRO_FALSO=1 (solo pruebas): la llamada y el chat responden un texto fijo
+// sin llamar a Claude (ni arrancar claude.exe), para probar de punta a punta gratis.
+const cerebroDeLlamada = process.env.OG_CEREBRO_FALSO ? () => {
+  const c = { pensando: false };
+  let vivo = null;
+  c.preguntar = (t, alPedazo) => new Promise((resolve) => {
+    const r = 'Son las tres y cuarto. Si quieres te aviso cuando sea la hora de salir, o te leo lo que tienes pendiente para hoy, que no es poco. Tambien puedo revisar como va el build de og.';
+    c.pensando = true; let i = 0;
+    const paso = () => {
+      if (vivo === null) { c.pensando = false; return resolve(null); }
+      if (i >= r.length) { c.pensando = false; vivo = null; return resolve(r); }
+      alPedazo(r.slice(i, i + 12)); i += 12; vivo = setTimeout(paso, 60);
+    };
+    vivo = setTimeout(paso, 400);
+  });
+  c.parar = () => { if (vivo) { clearTimeout(vivo); vivo = null; return true; } return false; };
+  c.cerrar = () => {}; c.nuevaConversacion = () => {}; c.calentar = () => {}; c.memoriaAlDia = () => {};
+  return c;
+} : undefined;
+const cerebroChat = cerebroDeLlamada ? cerebroDeLlamada() : crearCerebro({
   canal: 'chat', estilo: ESTILO_CHAT, log: LOG, traza, servidor,
   modelo: () => ajustes.modeloChat, alEstado: alEstadoCerebro, alUso: alTablero,
 });
@@ -445,25 +465,6 @@ function prepararOido() {
 const boca = procesoVivo('voz.py', traza);
 const vozElegida = () => ajustes.vozOg || 'defecto';
 
-// OG_CEREBRO_FALSO=1 (solo pruebas): la llamada responde un texto fijo sin
-// llamar a Claude, para probar el flujo de voz de punta a punta gratis.
-const cerebroDeLlamada = process.env.OG_CEREBRO_FALSO ? () => {
-  const c = { pensando: false };
-  let vivo = null;
-  c.preguntar = (t, alPedazo) => new Promise((resolve) => {
-    const r = 'Son las tres y cuarto. Si quieres te aviso cuando sea la hora de salir, o te leo lo que tienes pendiente para hoy, que no es poco. Tambien puedo revisar como va el build de og.';
-    c.pensando = true; let i = 0;
-    const paso = () => {
-      if (vivo === null) { c.pensando = false; return resolve(null); }
-      if (i >= r.length) { c.pensando = false; vivo = null; return resolve(r); }
-      alPedazo(r.slice(i, i + 12)); i += 12; vivo = setTimeout(paso, 60);
-    };
-    vivo = setTimeout(paso, 400);
-  });
-  c.parar = () => { if (vivo) { clearTimeout(vivo); vivo = null; return true; } return false; };
-  c.cerrar = () => {}; c.nuevaConversacion = () => {}; c.calentar = () => {}; c.memoriaAlDia = () => {};
-  return c;
-} : undefined;
 
 const llamada = crearLlamada({
   tmp: TMP, log: LOG, traza, servidor, oido, boca, voz: vozElegida,

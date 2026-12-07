@@ -53,6 +53,8 @@ function lanzar(nombre, env, segundos) {
     p.on('exit', () => {
       clearTimeout(fin);
       let t = ''; try { t = fs.readFileSync(traza, 'utf8'); } catch {}
+      // OG_CEREBRO_FALSO: ni la llamada ni el chat arrancan un claude.exe de verdad
+      if (/claude arrancado/.test(t)) { mal++; console.log(`  MAL  ${nombre}: arranco un claude real con OG_CEREBRO_FALSO`); }
       resolve({ traza: t, dir });
     });
   });
