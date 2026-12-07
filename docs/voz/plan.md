@@ -4,8 +4,8 @@ Spec: `docs/superpowers/specs/2026-11-23-despertar-a-og-por-voz-design.md` (apro
 
 ## Donde vive el codigo
 
-- App: `C:\Users\josse\AppData\Local\Programs\og-avatar\` (en adelante **APP**). No es repositorio git: no hay commits; al cerrar cada tarea se copia lo tocado al respaldo `OneDrive\Documentos\Starog\Automatización\avatar-og\app\` (regla de la app: mantenerlo sincronizado).
-- Python: `C:\Users\josse\AppData\Local\Programs\Python\Python312\python.exe` (en adelante **PY**).
+- App: `%LOCALAPPDATA%\Programs\og-avatar\` (en adelante **APP**). No es repositorio git: no hay commits; al cerrar cada tarea se copia lo tocado al respaldo `OneDrive\Documentos\Starog\Automatización\avatar-og\app\` (regla de la app: mantenerlo sincronizado).
+- Python: `%LOCALAPPDATA%\Programs\Python\Python312\python.exe` (en adelante **PY**).
 - Datos operativos: `~/.og` (en adelante **DATOS**). Los modelos van en `DATOS\modelos\`.
 - Pruebas JS: `pruebas\prueba-og.js` (36 ok al empezar) + las nuevas; se corren con `electron.exe` y `ELECTRON_RUN_AS_NODE=1`. Pruebas Python: `PY -m unittest discover -s pruebas -p "prueba_*.py"` desde APP.
 
