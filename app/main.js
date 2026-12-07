@@ -64,7 +64,7 @@ let win, tray, saliendo = false;
 
 // Ajustes que se guardan entre reinicios (los cambia el menu de la ventana)
 const AJUSTES = process.env.OG_AJUSTES || path.join(__dirname, 'ajustes.json');   // OG_AJUSTES: solo pruebas
-const ajustes = { voz: true, volumen: 0.8, modeloChat: 'opus', modeloVoz: 'sonnet', avisosEnVoz: true, escuchar: true, vozOg: 'defecto' };
+const ajustes = { voz: true, volumen: 0.8, modeloChat: 'opus', modeloVoz: 'sonnet', avisosEnVoz: true, escuchar: false, vozOg: 'defecto' };
 try { Object.assign(ajustes, JSON.parse(fs.readFileSync(AJUSTES, 'utf8'))); } catch {}
 delete ajustes.encendido;   // era del monito
 if (process.env.OG_MODELO) { ajustes.modeloChat = process.env.OG_MODELO; ajustes.modeloVoz = process.env.OG_MODELO; }   // solo pruebas (no se guarda)
@@ -574,7 +574,7 @@ function mostrarAlCentro() {
   win.moveTop();
   win.focus();
   traza('despertar: ventana al centro ' + JSON.stringify({ ventana: win.getBounds(), pantalla: d }));
-  if (process.env.OG_CAPTURA) {
+  if (process.env.OG_CAPTURA && process.env.OG_PERFIL) {
     setTimeout(async () => { try { fs.writeFileSync(path.join(process.env.OG_CAPTURA, `despierta-${Date.now()}.png`), (await win.webContents.capturePage()).toPNG()); } catch {} }, 1500);
   }
   enviar({ tipo: 'despertada' });

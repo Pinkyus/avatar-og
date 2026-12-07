@@ -110,8 +110,7 @@ class PruebaOidoProceso(unittest.TestCase):
         # Depende del PROMPT_CONFIRMAR de oido_logica (lo elige la Tarea 3.3):
         # el segmentador entrega el clip entero (medido: no corta el inicio); con
         # "Conversacion de Davis con og..." Whisper small escribe "O Jack, ¿que
-        # hora es?" (0 de 78 positivos del corpus confirman); con "Oye og." este
-        # clip sale "Oye og, que hora es?" (33 de 78).
+        # hora es?" (0 de 78 positivos del corpus confirman).
         o = Oido(OG_OIDO_FUENTE=POSITIVO, OG_OIDO_FUENTE_ESPERA="0.5")
         o.escribir(json.dumps({"cmd": "escuchar"}))
         est, _ = o.esperar(lambda m: m.get("evento") == "estado", 30)

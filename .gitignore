@@ -26,3 +26,6 @@ captura-escritorio.png
 
 # Ajustes locales de og (los escribe main.js)
 app/ajustes.json
+
+# Capturas locales del oido (pueden traer datos reales)
+docs/voz/capturas/

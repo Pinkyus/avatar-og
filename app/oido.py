@@ -15,7 +15,7 @@ El oido de og: un solo proceso con Whisper cargado, que
                 {"evento": "error", "motivo": "falta-modelo" | "microfono" | "falta-paquete", "detalle": "..."}
 
 El audio del microfono se procesa aqui mismo, en el PC: nada sale. En pausa el
-microfono queda cerrado del todo. Detector: oido_detector.py.
+microfono se cierra cuando termina la confirmacion en curso (hasta unos s). Detector: oido_detector.py.
 
 Pruebas: OG_OIDO_FUENTE=<wav|npy>[;...] reemplaza el microfono por archivos
 (tras OG_OIDO_FUENTE_ESPERA s, a velocidad real, y despues silencio).

@@ -40,6 +40,7 @@ else:
 function lanzar(nombre, env, segundos) {
   const dir = path.join(BASE, nombre);
   for (const d of ['perfil', 'datos', 'bot', 'Inicio', 'cap']) fs.mkdirSync(path.join(dir, d), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'ajustes.json'), JSON.stringify({ escuchar: true })); // viene apagado por defecto
   const traza = path.join(dir, 'og.log');
   const e = {
     ...process.env, OG_PERFIL: path.join(dir, 'perfil'), OG_DATOS: path.join(dir, 'datos'), OG_BOT: path.join(dir, 'bot'),
