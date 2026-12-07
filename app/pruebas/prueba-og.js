@@ -291,6 +291,16 @@ fs.writeFileSync(path.join(PROY, '.env'), 'CLAVE=secreta\n');
     assert.ok(r.ok, r.text);
     assert.ok(!c.prompt.includes('FUERA') && c.prompt.includes('- [ ] d'), c.prompt);
   });
+  await prueba('un plan guardado que no es un .md de la carpeta de planes se ignora', async () => {
+    fs.writeFileSync(path.join(PROY, 'notas.md'), `# x\nSpec: ${rel.replace(/\\/g, '/')}\n## Tarea 1: RAIZ\n- [ ] zzz\n`);
+    const raro = { ...previo, id: 'build-raro2', sesion: null, plan: 'notas.md', sha256: undefined, creada: new Date().toISOString() };
+    registro(raro);
+    const { r, c } = await retomar();
+    registro({ ...raro, tipo: 'corrida' });
+    assert.ok(r.ok, r.text);
+    assert.strictEqual(c.plan, 'docs/superpowers/plans/plan-carrito.md');
+    assert.ok(!c.prompt.includes('RAIZ'), c.prompt);
+  });
   await prueba('otra spec del mismo proyecto no se mezcla', async () => {
     registro({ ...previo, id: 'build-otra', spec: path.join('docs', 'superpowers', 'specs', 'otra-design.md'), sesion: 'ses-otra', creada: new Date().toISOString() });
     const { r, c } = await retomar({ path: rel });

@@ -256,8 +256,10 @@ function planDe(ruta) {
 // declara con "Spec: <ruta>" al principio. Nunca "el mas nuevo del proyecto" a secas.
 function planDeSpec(p, previos, specAbs) {
   const guardado = previos.find((c) => c.plan);
-  // La ruta viene de un JSON en disco: solo vale si sigue dentro del proyecto
-  if (guardado && P.dentroDe(p.ruta, guardado.plan) && fs.existsSync(path.resolve(p.ruta, guardado.plan))) return path.resolve(p.ruta, guardado.plan);
+  // La ruta viene de un JSON en disco: solo vale un .md de la carpeta de planes, dentro del proyecto
+  const abs = guardado && path.resolve(p.ruta, String(guardado.plan));
+  if (abs && /\.md$/i.test(abs) && mismaRuta(path.dirname(abs), path.join(p.ruta, PLANES)) &&
+    P.dentroDe(p.ruta, abs) && fs.existsSync(abs)) return abs;
   return planConSpec(p, specAbs);
 }
 // Una mencion en el cuerpo no basta (un plan de otra spec puede citarla): tiene
