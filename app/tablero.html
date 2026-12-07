@@ -176,7 +176,7 @@ function pintarCorridas() {
   if (c.spec) par('Spec', c.spec);
   if (c.retoma) par('Retoma', 'sigue el trabajo de una corrida anterior');
   det.append(kv);
-  if (ACTIVA.includes(c.estado)) { const b = el('button', 'acc peligro', 'Cancelar'); b.onclick = async () => { b.disabled = true; await tablero.cancelar(c.id); }; det.append(b); }
+  if (ACTIVA.includes(c.estado)) { const b = el('button', 'acc peligro', 'Cancelar'); b.onclick = async () => { b.disabled = true; b.disabled = !!(await tablero.cancelar(c.id).catch(() => false)); }; det.append(b); }
   if (c.error) det.append(el('h2', '', 'Error'), el('div', 'bloque', c.error));
   det.append(el('h2', '', 'Encargo'), el('div', 'bloque', c.prompt));
   // Con lo ultimo que se trajo: el bloque nace con su alto y el scroll se puede devolver
@@ -273,7 +273,7 @@ function pintarSpecs() {
   if (!s) { det.append(el('div', 'vacio', 'No hay specs todavia. og escribe una cuando acuerdan construir algo (draft_spec).')); return; }
   det.append(el('h1', '', s.secciones[0].titulo || s.rel), el('div', 'sub', `${s.proyecto} · ${s.rel}`));
   const barra = el('div'); barra.append(pill(s.estado), document.createTextNode('  '));
-  if (s.estado !== 'aprobada') { const b = el('button', 'acc', 'Aprobar'); b.onclick = async () => { b.disabled = true; await tablero.aprobar(s.ruta, s.rel); }; barra.append(b); }
+  if (s.estado !== 'aprobada') { const b = el('button', 'acc', 'Aprobar'); b.onclick = async () => { b.disabled = true; b.disabled = !!(await tablero.aprobar(s.ruta, s.rel).catch(() => false)); }; barra.append(b); }
   det.append(barra);
   if (s.secciones[0].cuerpo.replace(/^#.*$/m, '').trim()) det.append(el('div', 'bloque', s.secciones[0].cuerpo.replace(/^#.*$/m, '').trim()));
   for (const x of s.secciones.filter((y) => y.n > 0)) {
