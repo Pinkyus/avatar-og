@@ -160,7 +160,7 @@ Lee ese archivo antes que nada. NO hagas lluvia de ideas, NO reabras el diseño,
 
 Despues haz todo el proceso tu, en este orden:
 
-1. PLAN. Antes de tocar codigo escribe un plan de implementacion por fases en ${PLANES.replace(/\\/g, '/')}/ (si tienes superpowers:writing-plans, usala). Cada tarea lleva un titulo "## Tarea N: <titulo>" y se divide en pasos "- [ ]", cada uno lo bastante chico para terminarlo y verificarlo solo.
+1. PLAN. Antes de tocar codigo escribe un plan de implementacion por fases en ${PLANES.replace(/\\/g, '/')}/ (si tienes superpowers:writing-plans, usala). Justo debajo del titulo del plan escribe la linea "Spec: ${spec}" (asi se sabe de que spec es el plan). Cada tarea lleva un titulo "## Tarea N: <titulo>" y se divide en pasos "- [ ]", cada uno lo bastante chico para terminarlo y verificarlo solo.
 
 2. REVISA Y CORRIGE TU PROPIO PLAN antes de ejecutar una linea. Leelo contra la spec y busca lo que esta mal: requisitos de la spec que ninguna tarea cubre, tareas que se contradicen o contradicen la spec, pasos vagos o con relleno, un orden que te haria construir sobre algo que aun no existe, y cualquier cosa que un lector no podria ejecutar sin preguntar. Arreglalo todo en el archivo del plan. Hazlo al menos una vez, y otra cada vez que el plan deje de calzar con la realidad: la revision es de donde sale la calidad.
 
@@ -178,27 +178,70 @@ Este es Windows: usa comandos y rutas de Windows (PowerShell), no de Linux.
 
 Si el proyecto es un repositorio git, haz un commit por cada tarea completada y nunca hagas push. Cuando la ultima tarea este marcada y las pruebas pasen, detente y di en pocas lineas que construiste y como se ejecuta.`;
 
-function start_build({ project, model, path: rel }) {
+// Retomar: el plan y lo marcado se respetan. Con la sesion guardada claude ya
+// tiene todo el contexto; sin ella, una sesion nueva recibe las reglas y el plan.
+const RETOMA_BUILD = (spec, plan) => `[Retomando un build cortado: no hay nadie presente] Este build se corto a medias (por ejemplo, por el limite de uso). La spec aprobada sigue en ${spec}. ` +
+  (plan ? `El plan ya existe en ${plan}: NO lo reescribas ni empieces de nuevo. Lo marcado con "- [x]" ya esta hecho; comprueba rapido que el ultimo paso marcado de verdad quedo bien y sigue desde la primera casilla sin marcar, marcando a medida que avanzas.`
+    : 'Sigue exactamente donde quedaste, con el plan que ya tengas escrito; no empieces otro.') +
+  ' Las reglas del build siguen valiendo: nadie puede responder preguntas, pruebas primero, casillas al dia y honestas.';
+
+const AVISO_SPEC_CAMBIO = 'OJO: la spec cambio desde que empezo este build (Davis aprobo la version nueva). Leela de nuevo antes de seguir: si una tarea pendiente ya no calza, corrigela en el plan sin borrar lo marcado, y si algo ya hecho contradice la spec nueva, agrega una tarea para ajustarlo.';
+
+const mismaRuta = (a, b) => path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase();
+
+function start_build({ project, model, path: rel, resume }) {
   const r = P.resolver(project);
   if (r.problema) return { ok: false, text: r.problema };
   const p = r.proyecto;
-  const modelo = C.normalizarModelo(model);
-  if (!modelo) return { ok: false, text: '¿En que modelo corre el build, Opus para algo de verdad o Sonnet? Preguntale a Davis y llamame otra vez con su respuesta.' };
   const d = documento(p, rel);
-  if (d.problema) return { ok: false, text: d.problema + ' Escribela primero con draft_spec y muestrasela.' };
+  if (d.problema) return { ok: false, text: d.problema + (resume ? '' : ' Escribela primero con draft_spec y muestrasela.') };
+  // Los builds anteriores de ESTA spec, el mas nuevo primero (todas() ya viene ordenada)
+  const previos = resume ? C.todas().filter((c) => c.tipo === 'build' && c.spec && mismaRuta(c.ruta, p.ruta) && mismaRuta(path.resolve(p.ruta, c.spec), d.abs)) : [];
+  if (resume && !previos.length) return { ok: false, text: `No hay un build anterior de esa spec en ${p.nombre} que retomar. Para empezarlo, llama start_build sin resume.` };
+  const modelo = C.normalizarModelo(model) || (previos[0] && previos[0].modelo);
+  if (!modelo) return { ok: false, text: '¿En que modelo corre el build, Opus para algo de verdad o Sonnet? Preguntale a Davis y llamame otra vez con su respuesta.' };
   const est = estadoDoc(d.abs);
   if (est !== 'aprobada') {
     deps.mostrar(vistaSpec(p, d));
     return { ok: false, text: est === 'reemplazada'
-      ? 'La spec cambio despues de que Davis la aprobo: se la volvi a mostrar; necesita su "aprobado" de nuevo antes de construir.'
+      ? `La spec cambio despues de que Davis la aprobo: se la volvi a mostrar; necesita su "aprobado" de nuevo antes de ${resume ? 'retomar' : 'construir'}.`
       : 'Davis todavia no aprueba la spec: se la mostre en la ventana. Cuando diga "aprobado" (o apriete el boton), arranco.' };
   }
   const act = C.activaEn(p.ruta);
   if (act) return { ok: false, text: `Ya hay ${act.tipo === 'build' ? 'un build' : 'una corrida'} trabajando en ${p.nombre}. No lanzo otro para lo mismo.` };
-  const c = C.lanzar({ proyecto: p, prompt: ENCARGO_BUILD(d.rel.replace(/\\/g, '/')), modelo, tipo: 'build', limiteMs: 6 * 3600000, extra: { spec: d.rel } });
+  const spec = d.rel.replace(/\\/g, '/');
+  const huella = sha(fs.readFileSync(d.abs, 'utf8'));
+  if (!resume) {
+    const c = C.lanzar({ proyecto: p, prompt: ENCARGO_BUILD(spec), modelo, tipo: 'build', limiteMs: 6 * 3600000, extra: { spec: d.rel, sha256: huella },
+      alCerrar: (b) => { const f = planConSpec(p, d.abs); if (f) b.plan = path.relative(p.ruta, f).replace(/\\/g, '/'); } });
+    C.marcarUltima(c.id);
+    if (c.estado === 'fallo') return { ok: false, text: `No pude arrancar el build: ${c.error}. Al menos la spec esta escrita.` };
+    return { ok: true, text: `Construyendo ${p.nombre} con ${modelo}: la spec esta aprobada y ya esta planificando. Te aviso cuando termine; "¿como va?" lo respondo leyendo su plan.` };
+  }
+  const plan = planDeSpec(p, previos, d.abs);
+  const pr = plan && progreso(p.ruta, plan);
+  if (pr && !pr.actual) return { ok: false, text: `Todas las casillas del plan de ${p.nombre} ya estan marcadas: no hay nada que retomar. Cuentale a Davis y pregunta si falta algo.` };
+  // Solo la corrida MAS NUEVA: si su --resume fallo antes de guardar sesion, el
+  // siguiente intento cae solo en sesion nueva con el plan (sin bucle en una sesion muerta).
+  const sesion = previos[0].sesion || null;
+  if (!sesion && !plan) return { ok: false, text: `No encuentro el plan de esa spec en ${p.nombre} (ningun plan dice "Spec: " con ella al principio) y el build anterior no guardo su sesion: no hay de donde retomar sin arriesgar seguir un plan equivocado. Lanzalo de nuevo con start_build sin resume.` };
+  const planRel = plan ? path.relative(p.ruta, plan).replace(/\\/g, '/') : null;
+  // Davis re-aprobo una spec distinta desde lo ultimo que de verdad trabajo (la corrida
+  // mas nueva que llego a tener sesion; si ninguna, la primera): el build tiene que saberlo.
+  // Un retomar que murio antes de init no cuenta, asi su aviso no se pierde.
+  const base = previos.find((c) => c.sesion) || previos[previos.length - 1];
+  const cambio = Boolean(base.sha256) && base.sha256 !== huella;
+  let prompt = RETOMA_BUILD(spec, planRel);
+  if (cambio) prompt += ' ' + AVISO_SPEC_CAMBIO;
+  if (!sesion) {
+    prompt += `\n\nEl plan tal como esta ahora (${planRel}):\n\n${fs.readFileSync(plan, 'utf8')}\n\n` +
+      `Esta es una sesion nueva, asi que aqui van las reglas originales del build. El paso 1 ya esta hecho (el plan existe): no escribas otro.\n\n${ENCARGO_BUILD(spec)}`;
+  }
+  const c = C.lanzar({ proyecto: p, prompt, modelo, tipo: 'build', retomar: sesion, limiteMs: 6 * 3600000, extra: { spec: d.rel, plan: planRel, sha256: huella } });
   C.marcarUltima(c.id);
-  if (c.estado === 'fallo') return { ok: false, text: `No pude arrancar el build: ${c.error}. Al menos la spec esta escrita.` };
-  return { ok: true, text: `Construyendo ${p.nombre} con ${modelo}: la spec esta aprobada y ya esta planificando. Te aviso cuando termine; "¿como va?" lo respondo leyendo su plan.` };
+  if (c.estado === 'fallo') return { ok: false, text: `No pude retomar el build: ${c.error}. El plan sigue intacto.` };
+  const donde = pr ? `, desde la tarea ${pr.actual.n}: ${pr.actual.titulo} (${pr.hechas} de ${pr.tareas.length} tareas ya hechas)` : '';
+  return { ok: true, text: `Retome el build de ${p.nombre} con ${modelo} ${sesion ? 'en la misma sesion de Claude' : 'en una sesion nueva que recibio el plan'}${donde}. El plan no se reescribe.${cambio ? ' Ojo: la spec cambio desde que empezo el build (Davis aprobo otra version); se lo avise para que ajuste lo pendiente.' : ''} Te aviso cuando termine.` };
 }
 
 // ─────────── avance, leido del plan ───────────
@@ -209,8 +252,34 @@ function planDe(ruta) {
     return f ? f.abs : null;
   } catch { return null; }
 }
-function progreso(ruta) {
-  const f = planDe(ruta);
+// El plan de UNA spec: el que guardo una corrida anterior o el mas nuevo que la
+// declara con "Spec: <ruta>" al principio. Nunca "el mas nuevo del proyecto" a secas.
+function planDeSpec(p, previos, specAbs) {
+  const guardado = previos.find((c) => c.plan);
+  // La ruta viene de un JSON en disco: solo vale un .md de la carpeta de planes, dentro del proyecto
+  const abs = guardado && path.resolve(p.ruta, String(guardado.plan));
+  if (abs && /\.md$/i.test(abs) && mismaRuta(path.dirname(abs), path.join(p.ruta, PLANES)) &&
+    P.dentroDe(p.ruta, abs) && fs.existsSync(abs)) return abs;
+  return planConSpec(p, specAbs);
+}
+// Una mencion en el cuerpo no basta (un plan de otra spec puede citarla): tiene
+// que ser la linea "Spec: <ruta>" en las primeras 10, comparada como ruta.
+function declaraSpec(abs, raiz, specAbs) {
+  let cabeza;
+  try { cabeza = fs.readFileSync(abs, 'utf8').split(/\r?\n/).slice(0, 10); } catch { return false; }
+  return cabeza.some((l) => {
+    const m = l.replace(/[*`]/g, '').match(/^\s*Spec:\s*(.+?)\s*$/i);
+    return Boolean(m) && mismaRuta(path.resolve(raiz, m[1]), specAbs);
+  });
+}
+function planConSpec(p, specAbs) {
+  const dir = path.join(p.ruta, PLANES);
+  let l = [];
+  try { l = fs.readdirSync(dir).filter((x) => /\.md$/i.test(x)).map((x) => path.join(dir, x)); } catch {}
+  // dentroDe tambien descarta un plan que sea una junction hacia fuera del proyecto
+  return l.filter((abs) => P.dentroDe(p.ruta, abs)).map((abs) => ({ abs, t: fs.statSync(abs).mtimeMs })).sort((a, b) => b.t - a.t).map((x) => x.abs).find((abs) => declaraSpec(abs, p.ruta, specAbs)) || null;
+}
+function progreso(ruta, f = planDe(ruta)) {
   if (!f) return null;
   let texto;
   try { texto = fs.readFileSync(f, 'utf8'); } catch { return null; }

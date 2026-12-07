@@ -187,6 +187,140 @@ fs.writeFileSync(path.join(PROY, '.env'), 'CLAVE=secreta\n');
     assert.strictEqual(p.tareas.length, 3);
   });
 
+  console.log('\nRetomar un build cortado');
+  // Lanzador falso: anota el argv real y lanza un claude.exe que no existe, asi
+  // nada se ejecuta y la corrida queda en fallo ANTES de "init" (sin sesion).
+  const { spawn: spawnReal } = require('child_process');
+  let argv = null;
+  const terminada = () => new Promise((res) => corridas.configurar({
+    buscarClaude: () => path.join(PROY, 'no-existe', 'claude.exe'), entornoLimpio: () => ({}), alTerminar: res,
+    spawn: (exe, args, o) => { argv = args; return spawnReal(exe, args, o); },
+  }));
+  terminada();
+  const resumeDe = (args) => { const i = args.indexOf('--resume'); return i < 0 ? null : args[i + 1]; };
+  // El plan de ESTA spec (la menciona); plan.md, el de la prueba de progreso, es de otra cosa
+  const PLAN = path.join(PROY, 'docs', 'superpowers', 'plans', 'plan-carrito.md');
+  const escribirPlan = (pasoD) => fs.writeFileSync(PLAN, `# Plan carrito\nSpec: ${rel.replace(/\\/g, '/')}\n` +
+    `## Tarea 1: Base\n- [x] a\n## Tarea 2: Guardar\n- [x] c\n- [${pasoD}] d\n`);
+  const registro = (c) => { fs.mkdirSync(path.join(D.CORRIDAS, c.id), { recursive: true }); fs.writeFileSync(path.join(D.CORRIDAS, c.id, 'estado.json'), JSON.stringify(c)); };
+  const previo = { id: 'build-previo', tipo: 'build', proyecto: 'proyecto-prueba', ruta: PROY, spec: rel, modelo: 'sonnet',
+    estado: 'fallo', error: 'limite de uso', creada: '2026-01-01T00:00:00.000Z', sesion: 'ses-123', prompt: 'x', sha256: 'huella-vieja' };
+  // Retoma y, si arranco, espera a que el lanzador falso la deje en fallo
+  const retomar = async (args = {}) => {
+    argv = null;
+    srv.nuevoTurno('chat');
+    const fin = terminada();
+    const r = await h('start_build', { project: PROY, resume: true, ...args });
+    if (r.ok) await fin;
+    return { r, c: corridas.todas()[0] };
+  };
+
+  await prueba('resume sin build anterior se niega', async () => {
+    const { r } = await retomar();
+    assert.ok(!r.ok && /No hay un build anterior/.test(r.text), r.text);
+  });
+  await prueba('resume con la spec cambiada despues de aprobarse se niega', async () => {
+    registro(previo);
+    const { r } = await retomar();
+    assert.ok(!r.ok && /cambio/.test(r.text) && /retomar/.test(r.text), r.text);
+  });
+  await prueba('resume con una corrida viva en el proyecto se niega', async () => {
+    srv.nuevoTurno('chat');
+    assert.ok((await h('approve_document', { project: PROY })).ok);
+    const viva = { ...previo, id: 'build-vivo', estado: 'corriendo', sesion: null, creada: '2025-12-31T00:00:00.000Z' };
+    registro(viva);
+    const { r } = await retomar();
+    registro({ ...viva, estado: 'cancelada' });
+    assert.ok(!r.ok && /Ya hay un build/.test(r.text) && argv === null, r.text);
+  });
+  await prueba('sin sesion y sin un plan que mencione la spec se niega (plan.md es de otra cosa)', async () => {
+    registro({ ...previo, sesion: null });
+    const { r } = await retomar();
+    registro(previo);
+    assert.ok(!r.ok && /No encuentro el plan/.test(r.text) && argv === null, r.text);
+  });
+  const PLAN_OTRA = path.join(PROY, 'docs', 'superpowers', 'plans', 'plan-otra.md');
+  await prueba('un plan mas nuevo de OTRA spec que cita esta en el cuerpo no se elige', async () => {
+    registro({ ...previo, sesion: null });
+    escribirPlan(' ');
+    fs.writeFileSync(PLAN_OTRA, `# Plan otra\nSpec: docs/superpowers/specs/otra-design.md\n## Tarea 1: OTRA\nBasado en ${rel.replace(/\\/g, '/')}\n- [ ] zzz\n`);
+    const futuro = new Date(Date.now() + 60000);
+    fs.utimesSync(PLAN_OTRA, futuro, futuro);
+    const { r, c } = await retomar();
+    registro({ ...c, tipo: 'corrida' });   // que no cuente para las siguientes
+    registro(previo);
+    assert.ok(r.ok, r.text);
+    assert.strictEqual(c.plan, 'docs/superpowers/plans/plan-carrito.md');
+    assert.ok(!c.prompt.includes('OTRA'), c.prompt);
+  });
+  await prueba('el build inicial guarda su plan (el que declara la spec) al terminar', async () => {
+    const { r, c } = await retomar({ resume: false, model: 'sonnet' });
+    registro({ ...c, tipo: 'corrida' });
+    assert.ok(r.ok && /Construyendo/.test(r.text), r.text);
+    assert.strictEqual(c.plan, 'docs/superpowers/plans/plan-carrito.md');
+  });
+  await prueba('sesion guardada: argv con --resume ses-123, modelo anterior, plan intacto, aviso de spec cambiada', async () => {
+    escribirPlan(' ');
+    const antes = fs.readFileSync(PLAN, 'utf8');
+    const { r, c } = await retomar();
+    assert.ok(r.ok && /misma sesion/.test(r.text) && /tarea 2/.test(r.text) && /spec cambio/.test(r.text), r.text);
+    assert.strictEqual(resumeDe(argv), 'ses-123');
+    assert.strictEqual(c.modelo, 'sonnet');
+    assert.strictEqual(c.spec, rel);
+    assert.strictEqual(c.plan, 'docs/superpowers/plans/plan-carrito.md');
+    assert.ok(/^[0-9a-f]{64}$/.test(c.sha256), c.sha256);
+    assert.ok(/NO lo reescribas/.test(c.prompt) && /OJO: la spec cambio/.test(c.prompt), c.prompt);
+    assert.strictEqual(fs.readFileSync(PLAN, 'utf8'), antes);
+  });
+  await prueba('esa sesion fallo antes de init: el reintento va sin --resume, con el plan marcado y SIN perder el aviso', async () => {
+    const antes = fs.readFileSync(PLAN, 'utf8');
+    const { r, c } = await retomar({ model: 'opus' });
+    // la que llevaba el aviso murio antes de init: la base sigue siendo ses-123 con la huella vieja
+    assert.ok(r.ok && /sesion nueva/.test(r.text) && /spec cambio/.test(r.text), r.text);
+    assert.ok(!argv.includes('--resume'), argv.join(' '));
+    assert.strictEqual(c.modelo, 'opus');
+    assert.ok(c.prompt.includes('- [ ] d') && /primera casilla sin marcar/.test(c.prompt) && /OJO: la spec cambio/.test(c.prompt), c.prompt);
+    assert.strictEqual(fs.readFileSync(PLAN, 'utf8'), antes);
+  });
+  await prueba('un plan guardado fuera del proyecto se ignora', async () => {
+    fs.writeFileSync(path.join(PROY, '..', 'fuera.md'), `Spec: ${rel.replace(/\\/g, '/')}\n## Tarea 1: FUERA\n- [ ] zzz\n`);
+    const raro = { ...previo, id: 'build-raro', sesion: null, plan: '../fuera.md', sha256: undefined, creada: new Date().toISOString() };
+    registro(raro);
+    const { r, c } = await retomar();
+    registro({ ...raro, tipo: 'corrida' });   // que no cuente para las siguientes
+    assert.ok(r.ok, r.text);
+    assert.ok(!c.prompt.includes('FUERA') && c.prompt.includes('- [ ] d'), c.prompt);
+  });
+  await prueba('un plan guardado que no es un .md de la carpeta de planes se ignora', async () => {
+    fs.writeFileSync(path.join(PROY, 'notas.md'), `# x\nSpec: ${rel.replace(/\\/g, '/')}\n## Tarea 1: RAIZ\n- [ ] zzz\n`);
+    const raro = { ...previo, id: 'build-raro2', sesion: null, plan: 'notas.md', sha256: undefined, creada: new Date().toISOString() };
+    registro(raro);
+    const { r, c } = await retomar();
+    registro({ ...raro, tipo: 'corrida' });
+    assert.ok(r.ok, r.text);
+    assert.strictEqual(c.plan, 'docs/superpowers/plans/plan-carrito.md');
+    assert.ok(!c.prompt.includes('RAIZ'), c.prompt);
+  });
+  await prueba('otra spec del mismo proyecto no se mezcla', async () => {
+    registro({ ...previo, id: 'build-otra', spec: path.join('docs', 'superpowers', 'specs', 'otra-design.md'), sesion: 'ses-otra', creada: new Date().toISOString() });
+    const { r, c } = await retomar({ path: rel });
+    assert.ok(r.ok, r.text);
+    assert.ok(!argv.includes('ses-otra'), argv.join(' '));
+    assert.strictEqual(c.spec, rel);
+  });
+  await prueba('si ya trabajo una sesion con la spec nueva, no se vuelve a avisar', async () => {
+    const actual = corridas.todas()[0].sha256;
+    registro({ ...previo, id: 'build-con-spec-nueva', sesion: 'ses-nueva', sha256: actual, creada: new Date().toISOString() });
+    const { r } = await retomar();
+    assert.ok(r.ok && !/spec cambio/.test(r.text), r.text);
+    assert.strictEqual(resumeDe(argv), 'ses-nueva');
+  });
+  await prueba('todas las casillas marcadas: se niega', async () => {
+    escribirPlan('x');
+    const { r } = await retomar();
+    assert.ok(!r.ok && /ya estan marcadas/.test(r.text) && argv === null, r.text);
+  });
+
   console.log('\nProyectos y corridas');
   await prueba('create_project nunca reutiliza una carpeta', async () => {
     assert.ok(!D.PROYECTOS.startsWith(path.join(os.homedir(), 'og-proyectos')), 'la prueba no debe usar og-proyectos real');

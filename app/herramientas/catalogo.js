@@ -133,11 +133,14 @@ const HERRAMIENTAS = [
     description: 'Arranca un build de verdad sobre la spec del proyecto, que tiene que estar APROBADA por Davis tal ' +
       'como esta (si no, te lo dice y se la muestras). Lanza una sesion larga que escribe un plan por fases, lo ' +
       'revisa contra la spec, lo corrige y lo ejecuta tarea por tarea con pruebas, marcando casillas. Pregunta el ' +
-      'modelo antes ("¿Opus o Sonnet?"); sin modelo, no arranca. Nunca lances dos builds para lo mismo.',
+      'modelo antes ("¿Opus o Sonnet?"); sin modelo, no arranca. Nunca lances dos builds para lo mismo. ' +
+      'Si un build se corto (limite de uso, og cerrado, error) y Davis quiere seguirlo, usa resume: true: no ' +
+      'reescribe el plan y sigue desde la primera casilla sin marcar; la spec tiene que seguir aprobada.',
     inputSchema: obj({
       project: PROYECTO,
-      model: str('opus o sonnet, el que Davis dijo.'),
+      model: str('opus o sonnet, el que Davis dijo. Con resume, si no lo dijo, se usa el del build anterior.'),
       path: str('Opcional: la spec, si el proyecto tiene varias.'),
+      resume: bool('true para RETOMAR el build cortado de esa spec en vez de empezar de cero.'),
     }, ['project']),
   },
   {
