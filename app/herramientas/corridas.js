@@ -66,7 +66,7 @@ function normalizarModelo(m) {
 
 const activaEn = (ruta) => todas().find((c) => !FINALES.has(c.estado) && path.resolve(c.ruta).toLowerCase() === path.resolve(ruta).toLowerCase());
 
-function lanzar({ proyecto, prompt, modelo, tipo = 'corrida', retomar = null, limiteMs = 30 * 60000, extra = {} }) {
+function lanzar({ proyecto, prompt, modelo, tipo = 'corrida', retomar = null, limiteMs = 30 * 60000, extra = {}, alCerrar = null }) {
   const exe = deps.buscarClaude();
   if (!exe) throw new Error('No encuentro claude.exe');
   const id = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19) + '-' + crypto.randomBytes(3).toString('hex');
@@ -147,6 +147,7 @@ function lanzar({ proyecto, prompt, modelo, tipo = 'corrida', retomar = null, li
       c.estado = 'fallo';
       c.error = String((resultado && resultado.result) || errTxt || `salio con codigo ${code}`).slice(0, 1500);
     }
+    if (alCerrar) { try { alCerrar(c); } catch {} }   // ultimo dato antes de guardar (ej. el plan de un build)
     delete c._porTiempo;
     guardar(c);
     try { deps.alTerminar(c); } catch {}

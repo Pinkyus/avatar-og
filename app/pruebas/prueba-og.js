@@ -239,6 +239,26 @@ fs.writeFileSync(path.join(PROY, '.env'), 'CLAVE=secreta\n');
     registro(previo);
     assert.ok(!r.ok && /No encuentro el plan/.test(r.text) && argv === null, r.text);
   });
+  const PLAN_OTRA = path.join(PROY, 'docs', 'superpowers', 'plans', 'plan-otra.md');
+  await prueba('un plan mas nuevo de OTRA spec que cita esta en el cuerpo no se elige', async () => {
+    registro({ ...previo, sesion: null });
+    escribirPlan(' ');
+    fs.writeFileSync(PLAN_OTRA, `# Plan otra\nSpec: docs/superpowers/specs/otra-design.md\n## Tarea 1: OTRA\nBasado en ${rel.replace(/\\/g, '/')}\n- [ ] zzz\n`);
+    const futuro = new Date(Date.now() + 60000);
+    fs.utimesSync(PLAN_OTRA, futuro, futuro);
+    const { r, c } = await retomar();
+    registro({ ...c, tipo: 'corrida' });   // que no cuente para las siguientes
+    registro(previo);
+    assert.ok(r.ok, r.text);
+    assert.strictEqual(c.plan, 'docs/superpowers/plans/plan-carrito.md');
+    assert.ok(!c.prompt.includes('OTRA'), c.prompt);
+  });
+  await prueba('el build inicial guarda su plan (el que declara la spec) al terminar', async () => {
+    const { r, c } = await retomar({ resume: false, model: 'sonnet' });
+    registro({ ...c, tipo: 'corrida' });
+    assert.ok(r.ok && /Construyendo/.test(r.text), r.text);
+    assert.strictEqual(c.plan, 'docs/superpowers/plans/plan-carrito.md');
+  });
   await prueba('sesion guardada: argv con --resume ses-123, modelo anterior, plan intacto, aviso de spec cambiada', async () => {
     escribirPlan(' ');
     const antes = fs.readFileSync(PLAN, 'utf8');

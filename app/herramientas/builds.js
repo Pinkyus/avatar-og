@@ -212,18 +212,19 @@ function start_build({ project, model, path: rel, resume }) {
   const spec = d.rel.replace(/\\/g, '/');
   const huella = sha(fs.readFileSync(d.abs, 'utf8'));
   if (!resume) {
-    const c = C.lanzar({ proyecto: p, prompt: ENCARGO_BUILD(spec), modelo, tipo: 'build', limiteMs: 6 * 3600000, extra: { spec: d.rel, sha256: huella } });
+    const c = C.lanzar({ proyecto: p, prompt: ENCARGO_BUILD(spec), modelo, tipo: 'build', limiteMs: 6 * 3600000, extra: { spec: d.rel, sha256: huella },
+      alCerrar: (b) => { const f = planConSpec(p, d.abs); if (f) b.plan = path.relative(p.ruta, f).replace(/\\/g, '/'); } });
     C.marcarUltima(c.id);
     if (c.estado === 'fallo') return { ok: false, text: `No pude arrancar el build: ${c.error}. Al menos la spec esta escrita.` };
     return { ok: true, text: `Construyendo ${p.nombre} con ${modelo}: la spec esta aprobada y ya esta planificando. Te aviso cuando termine; "¿como va?" lo respondo leyendo su plan.` };
   }
-  const plan = planDeSpec(p, previos, spec);
+  const plan = planDeSpec(p, previos, d.abs);
   const pr = plan && progreso(p.ruta, plan);
   if (pr && !pr.actual) return { ok: false, text: `Todas las casillas del plan de ${p.nombre} ya estan marcadas: no hay nada que retomar. Cuentale a Davis y pregunta si falta algo.` };
   // Solo la corrida MAS NUEVA: si su --resume fallo antes de guardar sesion, el
   // siguiente intento cae solo en sesion nueva con el plan (sin bucle en una sesion muerta).
   const sesion = previos[0].sesion || null;
-  if (!sesion && !plan) return { ok: false, text: `No encuentro el plan de esa spec en ${p.nombre} (ningun plan la menciona) y el build anterior no guardo su sesion: no hay de donde retomar sin arriesgar seguir un plan equivocado. Lanzalo de nuevo con start_build sin resume.` };
+  if (!sesion && !plan) return { ok: false, text: `No encuentro el plan de esa spec en ${p.nombre} (ningun plan dice "Spec: " con ella al principio) y el build anterior no guardo su sesion: no hay de donde retomar sin arriesgar seguir un plan equivocado. Lanzalo de nuevo con start_build sin resume.` };
   const planRel = plan ? path.relative(p.ruta, plan).replace(/\\/g, '/') : null;
   // Davis re-aprobo una spec distinta desde el ultimo arranque: el build tiene que saberlo
   const cambio = Boolean(previos[0].sha256) && previos[0].sha256 !== huella;
@@ -248,19 +249,30 @@ function planDe(ruta) {
     return f ? f.abs : null;
   } catch { return null; }
 }
-// El plan de UNA spec: el que guardo una corrida anterior o, para builds viejos,
-// el mas nuevo que la menciona. Nunca "el mas nuevo del proyecto" a secas.
-function planDeSpec(p, previos, spec) {
+// El plan de UNA spec: el que guardo una corrida anterior o el mas nuevo que la
+// declara con "Spec: <ruta>" al principio. Nunca "el mas nuevo del proyecto" a secas.
+function planDeSpec(p, previos, specAbs) {
   const guardado = previos.find((c) => c.plan);
   // La ruta viene de un JSON en disco: solo vale si sigue dentro del proyecto
   if (guardado && P.dentroDe(p.ruta, guardado.plan) && fs.existsSync(path.resolve(p.ruta, guardado.plan))) return path.resolve(p.ruta, guardado.plan);
+  return planConSpec(p, specAbs);
+}
+// Una mencion en el cuerpo no basta (un plan de otra spec puede citarla): tiene
+// que ser la linea "Spec: <ruta>" en las primeras 10, comparada como ruta.
+function declaraSpec(abs, raiz, specAbs) {
+  let cabeza;
+  try { cabeza = fs.readFileSync(abs, 'utf8').split(/\r?\n/).slice(0, 10); } catch { return false; }
+  return cabeza.some((l) => {
+    const m = l.replace(/[*`]/g, '').match(/^\s*Spec:\s*(.+?)\s*$/i);
+    return Boolean(m) && mismaRuta(path.resolve(raiz, m[1]), specAbs);
+  });
+}
+function planConSpec(p, specAbs) {
   const dir = path.join(p.ruta, PLANES);
-  const claves = [spec.toLowerCase(), path.basename(spec).toLowerCase()];
-  const menciona = (abs) => { try { return claves.some((k) => fs.readFileSync(abs, 'utf8').replace(/\\/g, '/').toLowerCase().includes(k)); } catch { return false; } };
   let l = [];
   try { l = fs.readdirSync(dir).filter((x) => /\.md$/i.test(x)).map((x) => path.join(dir, x)); } catch {}
   // dentroDe tambien descarta un plan que sea una junction hacia fuera del proyecto
-  return l.filter((abs) => P.dentroDe(p.ruta, abs)).map((abs) => ({ abs, t: fs.statSync(abs).mtimeMs })).sort((a, b) => b.t - a.t).map((x) => x.abs).find(menciona) || null;
+  return l.filter((abs) => P.dentroDe(p.ruta, abs)).map((abs) => ({ abs, t: fs.statSync(abs).mtimeMs })).sort((a, b) => b.t - a.t).map((x) => x.abs).find((abs) => declaraSpec(abs, p.ruta, specAbs)) || null;
 }
 function progreso(ruta, f = planDe(ruta)) {
   if (!f) return null;
