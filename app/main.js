@@ -690,7 +690,14 @@ ipcMain.handle('tablero-eventos', (_e, id) => {
     return out.slice(-150);
   } catch { return []; }
 });
-ipcMain.handle('tablero-abrir', (_e, ruta) => { if (ruta && fs.existsSync(ruta)) shell.openPath(ruta); });
+// Solo abre carpetas conocidas (un proyecto o una corrida): nunca una ruta cualquiera que llegue de la pagina
+ipcMain.handle('tablero-abrir', (_e, ruta) => {
+  if (typeof ruta !== 'string' || !path.isAbsolute(ruta) || !fs.existsSync(ruta)) return false;
+  const raices = [D.CORRIDAS, ...proyectos.listar().map((p) => p.ruta)];
+  if (!raices.some((r) => proyectos.dentroDe(r, ruta))) return false;
+  shell.openPath(ruta);
+  return true;
+});
 ipcMain.handle('tablero-aprobar', (_e, { ruta, rel }) => {
   if (!proyectos.dentroDe(ruta, rel)) return false;
   builds.aprobar(path.resolve(ruta, rel)); alTablero(); return true;
