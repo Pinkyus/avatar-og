@@ -558,6 +558,7 @@ let boundsNormales = null;
 function mostrarAlCentro() {
   if (!win || win.isDestroyed()) crearVentana();
   const d = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
+  clearInterval(fundido); fundido = null;   // un despertar a mitad del fundido lo cancela (opacidad 1 mas abajo)
   if (win.isMaximized()) win.unmaximize();   // maximizada, getBounds daria la pantalla entera
   if (!boundsNormales) boundsNormales = win.getBounds();
   const { width, height } = panelCompacto(d);
@@ -572,6 +573,7 @@ function mostrarAlCentro() {
   traza('despertar: ventana al centro ' + JSON.stringify(win.getBounds()));
   enviar({ tipo: 'despertada' });
 }
+let fundido = null;   // el intervalo del fundido al esconderse
 function esconderVentana(conFundido = true) {
   if (!win || win.isDestroyed()) return;
   const fin = () => {
@@ -583,9 +585,10 @@ function esconderVentana(conFundido = true) {
   };
   if (!conFundido || !win.isVisible()) return fin();
   let o = 1;
-  const t = setInterval(() => {
+  clearInterval(fundido);
+  const t = fundido = setInterval(() => {
     o -= 0.1;
-    if (o <= 0 || win.isDestroyed()) { clearInterval(t); if (!win.isDestroyed()) fin(); return; }
+    if (o <= 0 || win.isDestroyed()) { clearInterval(t); fundido = null; if (!win.isDestroyed()) fin(); return; }
     win.setOpacity(o);
   }, 25);
 }
