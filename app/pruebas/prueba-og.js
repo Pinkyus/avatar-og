@@ -194,7 +194,10 @@ fs.writeFileSync(path.join(PROY, '.env'), 'CLAVE=secreta\n');
     buscarClaude: () => path.join(PROY, 'no-existe', 'claude.exe'), entornoLimpio: () => ({}), alTerminar: res,
   }));
   terminada();
-  const PLAN = path.join(PROY, 'docs', 'superpowers', 'plans', 'plan.md');
+  // El plan de ESTA spec (la menciona); plan.md, el de la prueba de progreso, es de otra cosa
+  const PLAN = path.join(PROY, 'docs', 'superpowers', 'plans', 'plan-carrito.md');
+  const escribirPlan = (pasoD) => fs.writeFileSync(PLAN, `# Plan carrito\nSpec: ${rel.replace(/\\/g, '/')}\n` +
+    `## Tarea 1: Base\n- [x] a\n## Tarea 2: Guardar\n- [x] c\n- [${pasoD}] d\n`);
   const registro = (c) => { fs.mkdirSync(path.join(D.CORRIDAS, c.id), { recursive: true }); fs.writeFileSync(path.join(D.CORRIDAS, c.id, 'estado.json'), JSON.stringify(c)); };
   const previo = { id: 'build-previo', tipo: 'build', proyecto: 'proyecto-prueba', ruta: PROY, spec: rel, modelo: 'sonnet',
     estado: 'fallo', error: 'limite de uso', creada: '2026-01-01T00:00:00.000Z', sesion: 'ses-123', prompt: 'x' };
@@ -220,6 +223,7 @@ fs.writeFileSync(path.join(PROY, '.env'), 'CLAVE=secreta\n');
     assert.ok(!r.ok && /Ya hay un build/.test(r.text), r.text);
   });
   await prueba('resume con sesion guardada: --resume de esa sesion, modelo anterior, plan intacto', async () => {
+    escribirPlan(' ');
     const antes = fs.readFileSync(PLAN, 'utf8');
     srv.nuevoTurno('chat');
     const fin = terminada();

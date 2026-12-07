@@ -160,7 +160,7 @@ Lee ese archivo antes que nada. NO hagas lluvia de ideas, NO reabras el diseño,
 
 Despues haz todo el proceso tu, en este orden:
 
-1. PLAN. Antes de tocar codigo escribe un plan de implementacion por fases en ${PLANES.replace(/\\/g, '/')}/ (si tienes superpowers:writing-plans, usala). Cada tarea lleva un titulo "## Tarea N: <titulo>" y se divide en pasos "- [ ]", cada uno lo bastante chico para terminarlo y verificarlo solo.
+1. PLAN. Antes de tocar codigo escribe un plan de implementacion por fases en ${PLANES.replace(/\\/g, '/')}/ (si tienes superpowers:writing-plans, usala). Justo debajo del titulo del plan escribe la linea "Spec: ${spec}" (asi se sabe de que spec es el plan). Cada tarea lleva un titulo "## Tarea N: <titulo>" y se divide en pasos "- [ ]", cada uno lo bastante chico para terminarlo y verificarlo solo.
 
 2. REVISA Y CORRIGE TU PROPIO PLAN antes de ejecutar una linea. Leelo contra la spec y busca lo que esta mal: requisitos de la spec que ninguna tarea cubre, tareas que se contradicen o contradicen la spec, pasos vagos o con relleno, un orden que te haria construir sobre algo que aun no existe, y cualquier cosa que un lector no podria ejecutar sin preguntar. Arreglalo todo en el archivo del plan. Hazlo al menos una vez, y otra cada vez que el plan deje de calzar con la realidad: la revision es de donde sale la calidad.
 
@@ -182,7 +182,7 @@ Si el proyecto es un repositorio git, haz un commit por cada tarea completada y 
 // tiene todo el contexto; sin ella, una sesion nueva recibe las reglas y el plan.
 const RETOMA_BUILD = (spec, plan) => `[Retomando un build cortado: no hay nadie presente] Este build se corto a medias (por ejemplo, por el limite de uso). La spec aprobada sigue en ${spec}. ` +
   (plan ? `El plan ya existe en ${plan}: NO lo reescribas ni empieces de nuevo. Lo marcado con "- [x]" ya esta hecho; comprueba rapido que el ultimo paso marcado de verdad quedo bien y sigue desde la primera casilla sin marcar, marcando a medida que avanzas.`
-    : 'Todavia no habia un plan escrito: sigue exactamente donde quedaste.') +
+    : 'Sigue exactamente donde quedaste, con el plan que ya tengas escrito; no empieces otro.') +
   ' Las reglas del build siguen valiendo: nadie puede responder preguntas, pruebas primero, casillas al dia y honestas.';
 
 const mismaRuta = (a, b) => path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase();
@@ -214,20 +214,20 @@ function start_build({ project, model, path: rel, resume }) {
     if (c.estado === 'fallo') return { ok: false, text: `No pude arrancar el build: ${c.error}. Al menos la spec esta escrita.` };
     return { ok: true, text: `Construyendo ${p.nombre} con ${modelo}: la spec esta aprobada y ya esta planificando. Te aviso cuando termine; "¿como va?" lo respondo leyendo su plan.` };
   }
-  const plan = planDe(p.ruta);
-  const pr = progreso(p.ruta);
+  const plan = planDeSpec(p, previos, spec);
+  const pr = plan && progreso(p.ruta, plan);
   if (pr && !pr.actual) return { ok: false, text: `Todas las casillas del plan de ${p.nombre} ya estan marcadas: no hay nada que retomar. Cuentale a Davis y pregunta si falta algo.` };
   // Solo la corrida MAS NUEVA: si su --resume fallo antes de guardar sesion, el
   // siguiente intento cae solo en sesion nueva con el plan (sin bucle en una sesion muerta).
   const sesion = previos[0].sesion || null;
-  if (!sesion && !plan) return { ok: false, text: `El build anterior de ${p.nombre} se corto antes de escribir el plan y no guardo su sesion: no hay de donde retomar. Lanzalo de nuevo con start_build sin resume.` };
+  if (!sesion && !plan) return { ok: false, text: `No encuentro el plan de esa spec en ${p.nombre} (ningun plan la menciona) y el build anterior no guardo su sesion: no hay de donde retomar sin arriesgar seguir un plan equivocado. Lanzalo de nuevo con start_build sin resume.` };
   const planRel = plan ? path.relative(p.ruta, plan).replace(/\\/g, '/') : null;
   let prompt = RETOMA_BUILD(spec, planRel);
   if (!sesion) {
     prompt += `\n\nEl plan tal como esta ahora (${planRel}):\n\n${fs.readFileSync(plan, 'utf8')}\n\n` +
       `Esta es una sesion nueva, asi que aqui van las reglas originales del build. El paso 1 ya esta hecho (el plan existe): no escribas otro.\n\n${ENCARGO_BUILD(spec)}`;
   }
-  const c = C.lanzar({ proyecto: p, prompt, modelo, tipo: 'build', retomar: sesion, limiteMs: 6 * 3600000, extra: { spec: d.rel } });
+  const c = C.lanzar({ proyecto: p, prompt, modelo, tipo: 'build', retomar: sesion, limiteMs: 6 * 3600000, extra: { spec: d.rel, plan: planRel } });
   C.marcarUltima(c.id);
   if (c.estado === 'fallo') return { ok: false, text: `No pude retomar el build: ${c.error}. El plan sigue intacto.` };
   const donde = pr ? `, desde la tarea ${pr.actual.n}: ${pr.actual.titulo} (${pr.hechas} de ${pr.tareas.length} tareas ya hechas)` : '';
@@ -242,8 +242,19 @@ function planDe(ruta) {
     return f ? f.abs : null;
   } catch { return null; }
 }
-function progreso(ruta) {
-  const f = planDe(ruta);
+// El plan de UNA spec: el que guardo una corrida anterior o, para builds viejos,
+// el mas nuevo que la menciona. Nunca "el mas nuevo del proyecto" a secas.
+function planDeSpec(p, previos, spec) {
+  const guardado = previos.find((c) => c.plan);
+  if (guardado && fs.existsSync(path.resolve(p.ruta, guardado.plan))) return path.resolve(p.ruta, guardado.plan);
+  const dir = path.join(p.ruta, PLANES);
+  const claves = [spec.toLowerCase(), path.basename(spec).toLowerCase()];
+  const menciona = (abs) => { try { return claves.some((k) => fs.readFileSync(abs, 'utf8').replace(/\\/g, '/').toLowerCase().includes(k)); } catch { return false; } };
+  let l = [];
+  try { l = fs.readdirSync(dir).filter((x) => /\.md$/i.test(x)).map((x) => path.join(dir, x)); } catch {}
+  return l.map((abs) => ({ abs, t: fs.statSync(abs).mtimeMs })).sort((a, b) => b.t - a.t).map((x) => x.abs).find(menciona) || null;
+}
+function progreso(ruta, f = planDe(ruta)) {
   if (!f) return null;
   let texto;
   try { texto = fs.readFileSync(f, 'utf8'); } catch { return null; }
