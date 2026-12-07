@@ -4,7 +4,9 @@
 // que el scroll no se mueve solo y que los eventos bajan solos si ya estabas abajo.
 //
 //   ELECTRON_RUN_AS_NODE=1 electron.exe pruebas\e2e-tablero.js
-// Deja las capturas en la carpeta que imprime (tablero-2.png ... -5).
+// El tablero vive en un iframe del panel (og.html): cada paso corre dentro del
+// iframe y el veredicto va al titulo de og.html (= titulo de la ventana).
+// Deja las capturas del panel en la carpeta que imprime (og-2.png ... -5).
 'use strict';
 const assert = require('assert');
 const fs = require('fs');
@@ -46,7 +48,7 @@ const veredicto = (paso, ok, r) => { let b = document.getElementById('e2e'); if 
   b.style.cssText = 'position:fixed;left:10px;bottom:10px;z-index:9;background:#000;color:#fff;padding:8px;font:13px Consolas;border:2px solid ' + (ok ? '#7bd389' : '#f06e5e'); document.body.append(b); }
   b.textContent = paso + (ok ? ' OK ' : ' MAL ') + JSON.stringify(r); marca(b.textContent); };
 // Los veredictos se acumulan en el titulo: ninguno se pierde entre dos lecturas
-const marca = (t) => { (window.__vs = window.__vs || []).push(t); document.title = document.title.split(' || ')[0] + ' || ' + window.__vs.join(' ;; '); };`;
+const marca = (t) => { (window.__vs = window.__vs || []).push(t); const D = parent.document; D.title = D.title.split(' || ')[0] + ' || ' + window.__vs.join(' ;; '); };`;
 const PASOS = [
   // 1) encargo y eventos a la mitad; pasan ~3 refrescos con datos y eventos nuevos
   `(async () => { ${PRE}
@@ -88,7 +90,9 @@ const PASOS = [
 const env = {
   ...process.env, OG_PERFIL: dir('perfil'), OG_DATOS: DATOS, OG_BOT: BOT, OG_INICIO: dir('Inicio'), OG_PROYECTOS: dir('proyectos'),
   OG_SIN_BOT: '1', OG_SIN_ARRANQUE: '1', OG_CEREBRO_FALSO: '1', OG_OIDO_FUENTE: ';', OG_TABLERO: '1',
-  OG_CAPTURA: CAP, OG_PRUEBA_ESPERA: '500', OG_PRUEBA_JS_TABLERO: JSON.stringify(PASOS),
+  OG_CAPTURA: CAP, OG_PRUEBA_ESPERA: '500',
+  // modoCaptura corre OG_PRUEBA_JS en og.html: cada paso se evalua dentro del iframe del tablero
+  OG_PRUEBA_JS: JSON.stringify(PASOS.map((s) => `document.getElementById('tablero').contentWindow.eval(${JSON.stringify(s)})`)),
 };
 delete env.ELECTRON_RUN_AS_NODE;
 
@@ -96,7 +100,7 @@ delete env.ELECTRON_RUN_AS_NODE;
 const goteo = setInterval(() => { evento(); tokens += 7; estado(); memoria(); }, 2000);
 const p = spawn(process.execPath, [APP, '--fondo'], { env, stdio: 'ignore' });
 const fin = setTimeout(() => spawnSync('taskkill', ['/PID', String(p.pid), '/T', '/F']), 100000);
-// El titulo de la ventana del tablero lleva el veredicto de cada paso
+// El titulo de la ventana de og lleva el veredicto de cada paso
 const titulos = new Set();
 function leer() {
   const r = spawnSync('powershell', ['-NoProfile', '-Command',
@@ -107,7 +111,7 @@ function leer() {
 const mirar = setInterval(() => {
   leer();
   // tras la ultima captura: una lectura mas (el veredicto pudo cambiar despues de la anterior) y cerrar
-  if (fs.existsSync(path.join(CAP, `tablero-${PASOS.length + 1}.png`))) { leer(); spawnSync('taskkill', ['/PID', String(p.pid), '/T', '/F']); }
+  if (fs.existsSync(path.join(CAP, `og-${PASOS.length + 1}.png`))) { leer(); spawnSync('taskkill', ['/PID', String(p.pid), '/T', '/F']); }
 }, 1000);
 p.on('exit', () => {
   clearTimeout(fin); clearInterval(goteo); clearInterval(mirar);
