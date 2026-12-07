@@ -246,13 +246,15 @@ function planDe(ruta) {
 // el mas nuevo que la menciona. Nunca "el mas nuevo del proyecto" a secas.
 function planDeSpec(p, previos, spec) {
   const guardado = previos.find((c) => c.plan);
-  if (guardado && fs.existsSync(path.resolve(p.ruta, guardado.plan))) return path.resolve(p.ruta, guardado.plan);
+  // La ruta viene de un JSON en disco: solo vale si sigue dentro del proyecto
+  if (guardado && P.dentroDe(p.ruta, guardado.plan) && fs.existsSync(path.resolve(p.ruta, guardado.plan))) return path.resolve(p.ruta, guardado.plan);
   const dir = path.join(p.ruta, PLANES);
   const claves = [spec.toLowerCase(), path.basename(spec).toLowerCase()];
   const menciona = (abs) => { try { return claves.some((k) => fs.readFileSync(abs, 'utf8').replace(/\\/g, '/').toLowerCase().includes(k)); } catch { return false; } };
   let l = [];
   try { l = fs.readdirSync(dir).filter((x) => /\.md$/i.test(x)).map((x) => path.join(dir, x)); } catch {}
-  return l.map((abs) => ({ abs, t: fs.statSync(abs).mtimeMs })).sort((a, b) => b.t - a.t).map((x) => x.abs).find(menciona) || null;
+  // dentroDe tambien descarta un plan que sea una junction hacia fuera del proyecto
+  return l.filter((abs) => P.dentroDe(p.ruta, abs)).map((abs) => ({ abs, t: fs.statSync(abs).mtimeMs })).sort((a, b) => b.t - a.t).map((x) => x.abs).find(menciona) || null;
 }
 function progreso(ruta, f = planDe(ruta)) {
   if (!f) return null;
