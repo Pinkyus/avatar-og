@@ -160,14 +160,14 @@ class Escucha:
     def __init__(self):
         self.hilo = None
         self.parar = threading.Event()
-        self.detector = None
+        self.vosk = None
 
     @property
     def activa(self):
         return self.hilo is not None and self.hilo.is_alive()
 
     def _preparar_detector(self):
-        if self.detector:
+        if self.vosk:
             return True
         try:
             import vosk  # noqa: F401
@@ -179,8 +179,8 @@ class Escucha:
         if not os.path.isfile(os.path.join(carpeta, preparar.MARCA)):
             decir({"evento": "error", "motivo": "falta-modelo", "detalle": carpeta})
             return False
-        from oido_detector import Detector, GatilloVosk, cargar_vosk
-        self.detector = Detector(GatilloVosk(cargar_vosk(carpeta)), transcribir_confirmar)
+        from oido_detector import cargar_vosk
+        self.vosk = cargar_vosk(carpeta)
         return True
 
     def empezar(self):
@@ -190,8 +190,10 @@ class Escucha:
         if not self._preparar_detector():
             decir({"evento": "estado", "escuchando": False})
             return
-        self.parar.clear()
-        self.hilo = threading.Thread(target=self._correr, daemon=True)
+        # evento propio por hilo: si un hilo viejo sigue confirmando con Whisper
+        # tras una pausa (join con timeout), no revive ni comparte estado
+        self.parar = threading.Event()
+        self.hilo = threading.Thread(target=self._correr, args=(self.parar,), daemon=True)
         self.hilo.start()
         decir({"evento": "estado", "escuchando": True})
 
@@ -202,26 +204,30 @@ class Escucha:
         self.hilo = None
         decir({"evento": "estado", "escuchando": False})
 
-    def _correr(self):
+    def _correr(self, parar):
+        from oido_detector import Detector, GatilloVosk
+        detector = Detector(GatilloVosk(self.vosk), transcribir_confirmar)
         espera = 2
-        while not self.parar.is_set():
+        while not parar.is_set():
             try:
                 fuente = abrir_fuente()
             except Exception as e:
                 decir({"evento": "error", "motivo": "microfono", "detalle": str(e)[:200]})
-                if self.parar.wait(espera):
+                if parar.wait(espera):
                     return
                 espera = min(espera * 2, 60)
                 continue
             espera = 2
-            self.detector.reiniciar()
+            detector.reiniciar()
             try:
-                while not self.parar.is_set():
+                while not parar.is_set():
                     try:
                         b = fuente.leer(timeout=2.0)
                     except queue.Empty:
                         raise RuntimeError("el microfono dejo de mandar audio")
-                    for e in self.detector.alimentar(b):
+                    for e in detector.alimentar(b):
+                        if parar.is_set():      # pausado mientras Whisper confirmaba
+                            break
                         if e[0] == "candidato":
                             decir({"evento": "candidato", "gatillo": e[1]})
                         elif e[0] == "despertar":
@@ -230,7 +236,7 @@ class Escucha:
                             decir({"evento": "rechazado", "texto": e[1]})
             except Exception as e:  # se desenchufo el microfono, cambio el dispositivo...
                 decir({"evento": "error", "motivo": "microfono", "detalle": str(e)[:200]})
-                self.parar.wait(1)
+                parar.wait(1)
             finally:
                 fuente.cerrar()
 
