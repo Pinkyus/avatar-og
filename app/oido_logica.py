@@ -18,8 +18,8 @@ import numpy as np
 RATE = 16000
 BLOQUE = 800            # 50 ms a 16 kHz
 
-# Pista que recibe Whisper al confirmar: sin ella no conoce la palabra "og" y
-# escribe "Oh Jack" (medido en la Tarea 3; ver evaluacion-despertar.md).
+# Pista que recibe Whisper al confirmar. No basta: con o sin ella Whisper casi
+# nunca escribe "og" (sale "Oh Jack", "Hey, Ag"); ver docs/voz/evaluacion-despertar.md.
 PROMPT_CONFIRMAR = "Conversación de Davis con og, su asistente."
 
 # Lo que Vosk puede elegir; [unk] absorbe todo lo demas.
