@@ -130,6 +130,14 @@ function panel(titulo, filas, clase = '') {
 }
 function limpiar(n) { while (n.firstChild) n.removeChild(n.firstChild); return n; }
 
+// <puras> (pruebas/prueba-tablero.js las carga desde aqui)
+// Abajo del todo, con unos px de tolerancia (zoom y redondeo dejan decimales)
+function estaAbajo(e, tol = 8) { return e.scrollHeight - e.scrollTop - e.clientHeight <= tol; }
+// Lo que pinta una pestana: los datos (menos la hora), lo elegido y el minuto (los "hace N min")
+function huella(datos, sel, vista, ms) { const { ahora, ...resto } = datos; return JSON.stringify([vista, sel, Math.floor(ms / 60000), resto]); }
+// </puras>
+function seleccionDentro(n) { const s = getSelection(); return !!s && !s.isCollapsed && n.contains(s.anchorNode); }
+
 // ───────────── Corridas ─────────────
 const ALERTA = ['fallo', 'tiempo', 'pregunto'];
 const ACTIVA = ['en_cola', 'corriendo'];
@@ -158,14 +166,31 @@ function pintarCorridas() {
   if (ACTIVA.includes(c.estado)) { const b = el('button', 'acc peligro', 'Cancelar'); b.onclick = async () => { b.disabled = true; await tablero.cancelar(c.id); }; det.append(b); }
   if (c.error) det.append(el('h2', '', 'Error'), el('div', 'bloque', c.error));
   det.append(el('h2', '', 'Encargo'), el('div', 'bloque', c.prompt));
-  const trans = el('div', 'bloque'); trans.append(el('div', 'vacio', 'Cargando...'));
+  // Con lo ultimo que se trajo: el bloque nace con su alto y el scroll se puede devolver
+  trans = el('div', 'bloque'); transId = c.id;
+  if (ultEv.id === c.id) llenarEventos(trans, ultEv.ev); else trans.append(el('div', 'vacio', 'Cargando...'));
   det.append(el('h2', '', 'Lo que va haciendo'), trans);
-  tablero.eventos(c.id).then((ev) => {
-    limpiar(trans);
-    if (!ev.length) trans.append(el('div', 'vacio', 'Sin eventos todavia.'));
-    for (const x of ev) trans.append(el('div', 'evento ' + x.t, x.v));
-    trans.scrollTop = trans.scrollHeight;
-  });
+  actualizarEventos();
+}
+let trans = null, transId = null, ultEv = { id: null, json: '', ev: [] };
+function llenarEventos(t, ev) {
+  limpiar(t);
+  if (!ev.length) t.append(el('div', 'vacio', 'Sin eventos todavia.'));
+  for (const x of ev) t.append(el('div', 'evento ' + x.t, x.v));
+}
+async function actualizarEventos() {
+  const t = trans, id = transId;
+  if (!t) return;
+  let ev; try { ev = await tablero.eventos(id); } catch { return; }
+  if (t !== trans) return;   // se repinto mientras tanto
+  const json = JSON.stringify(ev);
+  const nueva = ultEv.id !== id;
+  if (!nueva && ultEv.json === json) return;
+  if (!nueva && seleccionDentro(t)) return;   // no romper lo que Davis esta seleccionando
+  const abajo = nueva || estaAbajo(t), pos = t.scrollTop;
+  ultEv = { id, json, ev };
+  llenarEventos(t, ev);
+  t.scrollTop = abajo ? t.scrollHeight : pos;
 }
 
 // ───────────── Sesiones ─────────────
@@ -306,11 +331,25 @@ function pintarUso() {
 // ───────────── navegacion y refresco ─────────────
 const PINTAR = { corridas: pintarCorridas, sesiones: pintarSesiones, memoria: pintarMemoria, specs: pintarSpecs, proyectos: pintarProyectos, uso: pintarUso };
 let actual = 'corridas';
+// Repinta una pestana solo si cambio lo que muestra, sin mover lo que Davis esta leyendo
+const ultima = {};
+function pintar(v) {
+  const vista = $('v-' + v), h = huella(datos, sel, v, Date.now());
+  if (ultima[v] === h || seleccionDentro(vista)) return false;
+  const cajas = () => [...vista.querySelectorAll('.col, .bloque')];
+  const pos = cajas().map((c) => c.scrollTop);
+  const foco = [...vista.querySelectorAll('button')].indexOf(document.activeElement);
+  PINTAR[v]();
+  cajas().forEach((c, i) => { if (i < pos.length) c.scrollTop = pos[i]; });
+  if (foco >= 0) { const b = vista.querySelectorAll('button')[foco]; if (b) b.focus(); }
+  ultima[v] = h;
+  return true;
+}
 function ir(v) {
   actual = v;
   document.querySelectorAll('nav button').forEach((b) => b.classList.toggle('activo', b.dataset.v === v));
   document.querySelectorAll('.vista').forEach((s) => s.classList.toggle('activa', s.id === 'v-' + v));
-  if (datos) PINTAR[v]();
+  if (datos) pintar(v);
 }
 document.querySelectorAll('nav button').forEach((b) => { b.onclick = () => ir(b.dataset.v); });
 async function refrescar() {
@@ -323,11 +362,8 @@ async function refrescar() {
     const c = b.querySelector('.cuenta'); if (c) c.remove();
     if (n) b.append(el('span', 'cuenta', String(n)));
   }
-  // Repintar sin mover lo que Davis esta leyendo
-  const cols = [...document.querySelectorAll('#v-' + actual + ' .col')];
-  const pos = cols.map((c) => c.scrollTop);
-  PINTAR[actual]();
-  cols.forEach((c, i) => { c.scrollTop = pos[i]; });
+  // Los eventos de la corrida no vienen en datos: se revisan aunque lo demas no cambie
+  if (!pintar(actual) && actual === 'corridas') actualizarEventos();
 }
 tablero.alCambiar(() => { clearTimeout(window._t); window._t = setTimeout(refrescar, 300); });
 refrescar();
