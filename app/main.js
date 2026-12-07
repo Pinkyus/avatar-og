@@ -76,9 +76,10 @@ if (process.env.OG_PERFIL) app.setPath('userData', process.env.OG_PERFIL);
 const FONDO = process.argv.includes('--fondo');
 if (!app.requestSingleInstanceLock()) process.exit(0);
 app.on('second-instance', (_e, argv) => { if (argv.includes('--tablero')) abrirTablero(); else if (!argv.includes('--fondo')) mostrar(); });
-const traza = (m) => { try { fs.appendFileSync(path.join(TMP, 'og.log'), `[${new Date().toLocaleTimeString()}] ${m}\n`); } catch {} };
+const ARCHIVO_TRAZA = process.env.OG_TRAZA || path.join(TMP, 'og.log');   // OG_TRAZA: solo pruebas
+const traza = (m) => { try { fs.appendFileSync(ARCHIVO_TRAZA, `[${new Date().toLocaleTimeString()}] ${m}\n`); } catch {} };
 // og.log guarda lo que oye la llamada: no crece para siempre (se vacia al pasar ~5 MB)
-try { if (fs.statSync(path.join(TMP, 'og.log')).size > 5e6) fs.writeFileSync(path.join(TMP, 'og.log'), ''); } catch {}
+try { if (fs.statSync(ARCHIVO_TRAZA).size > 5e6) fs.writeFileSync(ARCHIVO_TRAZA, ''); } catch {}
 
 function enviar(msg) { if (win && !win.isDestroyed()) win.webContents.send('og', msg); }
 function alTablero() { if (tablero && !tablero.isDestroyed()) tablero.webContents.send('tablero-cambio'); }
@@ -95,7 +96,7 @@ function crearVentana() {
     webPreferences: { preload: path.join(__dirname, 'preload-og.js'), backgroundThrottling: false },
   });
   win.webContents.on('console-message', (_e, _n, msg) => traza('pagina: ' + msg));
-  win.webContents.on('did-finish-load', () => enviar({ tipo: 'volumen', valor: ajustes.volumen }));
+  win.webContents.on('did-finish-load', () => { enviar({ tipo: 'volumen', valor: ajustes.volumen }); actualizarBandeja(); });
   win.once('ready-to-show', () => { if (!FONDO || process.env.OG_CAPTURA_VISIBLE) win.show(); });
   win.on('close', (e) => {
     if (saliendo) return;
@@ -352,7 +353,7 @@ function aplicarOido() {
   oido.enviar(JSON.stringify({ cmd: estadoOido.deseado ? 'escuchar' : 'pausar' }));
 }
 function alEventoOido(m) {
-  if (m.evento === 'estado') { estadoOido.escuchando = m.escuchando; if (m.escuchando) estadoOido.error = ''; actualizarBandeja(); return; }
+  if (m.evento === 'estado') { traza('oido: ' + (m.escuchando ? 'escuchando "Oye og"' : 'no escucha')); estadoOido.escuchando = m.escuchando; if (m.escuchando) estadoOido.error = ''; actualizarBandeja(); return; }
   if (m.evento === 'candidato') { traza('oido: cree oir "' + m.gatillo + '"'); return; }
   if (m.evento === 'rechazado') { traza('oido: no era para mi: ' + m.texto); return; }
   if (m.evento === 'despertar') {
@@ -527,7 +528,10 @@ function mostrarAlCentro() {
   win.show();
   win.moveTop();
   win.focus();
-  traza('despertar: ventana al centro ' + JSON.stringify(win.getBounds()));
+  traza('despertar: ventana al centro ' + JSON.stringify({ ventana: win.getBounds(), pantalla: d }));
+  if (process.env.OG_CAPTURA) {
+    setTimeout(async () => { try { fs.writeFileSync(path.join(process.env.OG_CAPTURA, `despierta-${Date.now()}.png`), (await win.webContents.capturePage()).toPNG()); } catch {} }, 1500);
+  }
   enviar({ tipo: 'despertada' });
 }
 function esconderVentana(conFundido = true) {

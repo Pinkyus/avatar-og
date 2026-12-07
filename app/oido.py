@@ -138,11 +138,20 @@ class FuenteArchivo:
         pass
 
 
+_archivo = None
+
+
 def abrir_fuente():
+    global _archivo
     f = os.environ.get("OG_OIDO_FUENTE")
     if f:
-        return FuenteArchivo([x for x in f.split(";") if x], float(os.environ.get("OG_OIDO_FUENTE_ESPERA", "1")),
-                             float(os.environ.get("OG_OIDO_FUENTE_VELOCIDAD", "1")))
+        # una sola fuente para todo el proceso: al volver de una pausa sigue
+        # donde iba (un microfono no repite lo que ya oyo)
+        if _archivo is None:
+            _archivo = FuenteArchivo([x for x in f.split(";") if x], float(os.environ.get("OG_OIDO_FUENTE_ESPERA", "1")),
+                                     float(os.environ.get("OG_OIDO_FUENTE_VELOCIDAD", "1")))
+        _archivo.t = time.monotonic()
+        return _archivo
     return FuenteMicrofono()
 
 
