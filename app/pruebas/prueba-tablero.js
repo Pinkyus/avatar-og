@@ -8,7 +8,7 @@ const path = require('path');
 const assert = require('assert');
 
 const html = fs.readFileSync(path.join(__dirname, '..', 'tablero.html'), 'utf8');
-const m = html.match(/\/\/ <puras>.*\n([\s\S]*?)\/\/ <\/puras>/);
+const m = html.match(/\/\/ <puras>[^\n]*\n([\s\S]*?)\/\/ <\/puras>/);
 assert.ok(m, 'tablero.html no tiene el bloque <puras>');
 const { estaAbajo, huella } = new Function(m[1] + '; return { estaAbajo, huella };')();
 
