@@ -175,6 +175,7 @@ function panelCompacto(area) {
   return { width: Math.min(520, area.width), height: Math.min(800, area.height) };
 }
 function crecerPanel() {
+  if (modoPanel !== 'compacto') return;   // ya crecida: no recentrar si Davis la movio
   modoPanel = 'crecido';
   const d = screen.getDisplayMatching(win.getBounds()).workArea;
   const width = Math.min(boundsNormales.width, d.width), height = Math.min(boundsNormales.height, d.height);
