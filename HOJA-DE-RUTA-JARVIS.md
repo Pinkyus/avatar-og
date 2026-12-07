@@ -68,13 +68,16 @@ Estado: ✅ hecho · 🔨 en esta tanda · ➖ no aplica en Windows (con motivo)
 
 ## 6. Tablero
 
-Ventana aparte con seis pestañas: Corridas, Sesiones, Memoria, Specs,
-Proyectos, Uso.
+Dentro del panel de og (bajo el orbe), con seis pestañas: Corridas, Sesiones,
+Memoria, Specs, Proyectos, Uso. Desde 2026-12-07 ya no es una ventana aparte:
+el botón de cuadritos lo muestra u oculta, y "Tablero" de la bandeja (o
+`--tablero`) abre el panel con el tablero a la vista.
 
 ## Cómo se usa (2026-11-22)
 
-- **Abrir og**: el acceso directo `og` del escritorio. Ventana con el orbe; el
-  botón de cuadritos abre el **tablero**; el micrófono, la **llamada**.
+- **Abrir og**: el acceso directo `og` del escritorio. Un solo panel (1280x800,
+  recuerda el tamaño): a la izquierda el orbe y el **tablero**; a la derecha el
+  chat, siempre visible, con el micrófono de la **llamada** junto a la caja.
 - **Modelos**: menú ⋮ → "Modelo del chat" (Opus por defecto) y "Modelo de la
   llamada" (Sonnet por defecto, responde más rápido).
 - **Frenar**: Esc, el menú "Parar a og", o decir "para / espera / no /
@@ -95,11 +98,12 @@ Proyectos, Uso.
 
 | Archivo | Qué es |
 |---|---|
-| `main.js` | La app: ventanas, avisos, leer-antes-de-actuar, vigilante, tablero |
+| `main.js` | La app: el panel, avisos, leer-antes-de-actuar, vigilante, datos del tablero |
 | `cerebro.js` | Un claude.exe vivo por canal, rotación, diario, freno |
 | `llamada.js`, `oido.py`, `voz.py` | La llamada (Whisper → cerebro → frases → edge-tts) |
-| `og.html`, `orbe.js` | La ventana con el orbe y las tarjetas |
-| `tablero.html` | El tablero de seis pestañas |
+| `og.html`, `orbe.js` | El panel: barra, orbe + tablero a la izquierda, chat con tarjetas a la derecha |
+| `preload-og.js` | Puente del panel con main.js (`og` y `tablero`) |
+| `tablero.html` | El tablero de seis pestañas (va en un iframe dentro de `og.html`) |
 | `herramientas/catalogo.js` | Las 34 herramientas que ve el cerebro |
 | `herramientas/og-mcp.js` | El servidor MCP que reenvía a og |
 | `herramientas/servidor.js` | Freno de contenido ajeno, memoria protegida, preparar acciones |

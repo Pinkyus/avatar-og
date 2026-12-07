@@ -71,6 +71,12 @@
   .barras .b .r { height: 7px; background: rgba(var(--azul), .1); border-radius: 4px; overflow: hidden; } .barras .b .r i { display: block; height: 100%; background: rgba(var(--azul), .7); }
   .barras .b .n { text-align: right; color: var(--tenue); }
   .nota { color: var(--tenue); font-size: 12px; margin-top: 10px; max-width: 720px; }
+  nav button:focus-visible, .fila:focus-visible, button.acc:focus-visible { outline: 2px solid rgba(var(--azul), .8); outline-offset: 1px; }
+  .embebido header .marca { display: none; }   /* dentro del panel de og la marca ya esta en su barra */
+  @media (max-width: 760px) {   /* panel angosto: la lista cede espacio al detalle */
+    .izq { width: 42%; min-width: 220px; } .kv { grid-template-columns: 96px 1fr; } header { gap: 10px; } nav button { padding: 7px 9px; }
+  }
+  @media (max-width: 640px) { header .ahora { display: none; } }
   ::-webkit-scrollbar { width: 8px; } ::-webkit-scrollbar-thumb { background: rgba(var(--azul), .2); border-radius: 4px; }
 </style>
 </head>
@@ -96,6 +102,14 @@
   <section class="vista" id="v-uso"><div class="col unica" id="uso"></div></section>
 </main>
 <script>
+// Dentro del panel de og (iframe) el puente "tablero" es el de la ventana; Esc sigue parando a og.
+if (!window.tablero && window.parent !== window) {
+  window.tablero = parent.tablero;
+  document.documentElement.classList.add('embebido');
+  addEventListener('keydown', (e) => { if (e.key === 'Escape') parent.dispatchEvent(new parent.KeyboardEvent('keydown', { key: 'Escape' })); });
+  // tocar el tablero tambien cuenta como actividad de Davis (la ventana la avisa con avisarActivo)
+  for (const t of ['keydown', 'mousedown']) addEventListener(t, () => parent.dispatchEvent(new parent.MouseEvent('mousedown')), true);
+}
 // Todo lo que viene de sesiones, corridas y archivos se pinta con textContent:
 // es texto de otros y nunca se interpreta como HTML.
 const $ = (id) => document.getElementById(id);
@@ -119,6 +133,7 @@ function fila(titulo, sub, meta, extra, onclick, seleccionada) {
   const m = el('div', 'm'); if (extra) m.append(extra); if (meta) m.append(document.createTextNode(' ' + meta));
   f.append(t, m, el('div', 's', sub || ''));
   f.onclick = onclick;
+  f.tabIndex = 0; f.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onclick(); } };
   return f;
 }
 function panel(titulo, filas, clase = '') {
@@ -365,6 +380,7 @@ function ir(v) {
 }
 document.querySelectorAll('nav button').forEach((b) => { b.onclick = () => ir(b.dataset.v); });
 async function refrescar() {
+  if (window.frameElement && frameElement.dataset.quieto) return;   // panel escondido: no se lee nada
   try { datos = await tablero.datos(); } catch (e) { return; }
   $('ahora').textContent = seleccionEn($('v-' + actual)) ? 'pausado: hay texto seleccionado' : 'actualizado ' + new Date(datos.ahora).toLocaleTimeString('es-CL');
   const nec = datos.sesiones.filter((s) => s.estado === 'necesita_a_davis').length;

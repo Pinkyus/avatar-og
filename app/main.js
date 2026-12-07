@@ -3,8 +3,8 @@
 // en OneDrive\...\avatar-og\HOJA-DE-RUTA-JARVIS.md.
 //
 // Piezas:
-//   og.html + orbe.js        la ventana: orbe, conversacion, tarjetas, controles
-//   tablero.html             el tablero: corridas, sesiones, memoria, specs, proyectos, uso
+//   og.html + orbe.js        el panel (una ventana): orbe y tablero a la izquierda, chat a la derecha
+//   tablero.html             el tablero dentro del panel: corridas, sesiones, memoria, specs, proyectos, uso
 //   cerebro.js               un claude.exe vivo por canal (chat, voz)
 //   llamada.js + oido/voz.py la llamada: Whisper -> cerebro -> frases -> edge-tts
 //   herramientas/            las 34 herramientas, el servidor MCP y el freno de contenido ajeno
@@ -60,7 +60,7 @@ app.setAppUserModelId('og');   // para que las notificaciones de Windows digan "
 const TMP = path.join(os.tmpdir(), 'og-avatar');
 fs.mkdirSync(TMP, { recursive: true });
 
-let win, tablero, tray, saliendo = false;
+let win, tray, saliendo = false;
 
 // Ajustes que se guardan entre reinicios (los cambia el menu de la ventana)
 const AJUSTES = path.join(__dirname, 'ajustes.json');
@@ -81,21 +81,28 @@ const traza = (m) => { try { fs.appendFileSync(path.join(TMP, 'og.log'), `[${new
 try { if (fs.statSync(path.join(TMP, 'og.log')).size > 5e6) fs.writeFileSync(path.join(TMP, 'og.log'), ''); } catch {}
 
 function enviar(msg) { if (win && !win.isDestroyed()) win.webContents.send('og', msg); }
-function alTablero() { if (tablero && !tablero.isDestroyed()) tablero.webContents.send('tablero-cambio'); }
+function alTablero() { if (win && !win.isDestroyed()) win.webContents.send('tablero-cambio'); }
 
 // ───────────────────────── ventana principal ─────────────────────────
 function crearVentana() {
   const { workArea } = screen.getPrimaryDisplay();
-  const ancho = 480, alto = Math.min(800, workArea.height - 40);
+  // un solo panel: 1280x800 o el tamano que Davis le dejo la ultima vez (sin pasarse de la pantalla)
+  // ajustes.json se edita a mano: un tamano raro (texto, null) daria NaN y la ventana no se crearia
+  const t = Array.isArray(ajustes.tamano) ? ajustes.tamano : [];
+  const [w0, h0] = Number.isFinite(t[0]) && Number.isFinite(t[1]) ? t : [1280, 800];
+  const ancho = Math.min(Math.max(w0, 720), workArea.width), alto = Math.min(Math.max(h0, 520), workArea.height);
   win = new BrowserWindow({
-    width: ancho, height: alto, minWidth: 380, minHeight: 520,
-    x: workArea.x + workArea.width - ancho - 24, y: workArea.y + Math.round((workArea.height - alto) / 2),
+    width: ancho, height: alto, minWidth: 720, minHeight: 520,
+    x: workArea.x + Math.round((workArea.width - ancho) / 2), y: workArea.y + Math.round((workArea.height - alto) / 2),
     title: 'og', backgroundColor: '#050508', autoHideMenuBar: true, show: false,
     icon: path.join(__dirname, 'icono.ico'),
     webPreferences: { preload: path.join(__dirname, 'preload-og.js'), backgroundThrottling: false },
   });
   win.webContents.on('console-message', (_e, _n, msg) => traza('pagina: ' + msg));
-  win.webContents.on('did-finish-load', () => enviar({ tipo: 'volumen', valor: ajustes.volumen }));
+  win.webContents.on('did-finish-load', () => {
+    enviar({ tipo: 'volumen', valor: ajustes.volumen });
+    enviar({ tipo: 'visible', valor: win.isVisible() });   // con --fondo nace escondida: el tablero no sondea
+  });
   win.once('ready-to-show', () => { if (!FONDO || process.env.OG_CAPTURA_VISIBLE) win.show(); });
   win.on('close', (e) => {
     if (saliendo) return;
@@ -104,14 +111,26 @@ function crearVentana() {
     if (despertar.estado().porVoz) colgar();
     esconderVentana(false);
   });
+  win.on('resized', () => {
+    if (win.isMaximized() || win.isFullScreen()) return;
+    if (modoPanel !== 'normal') return;   // el tamano del modo compacto no es el de Davis
+    ajustes.tamano = win.getSize();
+    // solo el tamano: lo demas en memoria puede traer cambios de prueba (OG_MODELO) que no se guardan
+    // si ajustes.json existe pero no se entiende (Davis lo esta editando), no se pisa
+    try {
+      const guardados = fs.existsSync(AJUSTES) ? JSON.parse(fs.readFileSync(AJUSTES, 'utf8')) : {};
+      if (!guardados || typeof guardados !== 'object' || Array.isArray(guardados)) return;
+      fs.writeFileSync(AJUSTES, JSON.stringify({ ...guardados, tamano: ajustes.tamano }, null, 2));
+    } catch {}
+  });
   win.on('show', () => enviar({ tipo: 'visible', valor: true }));
   win.on('hide', () => enviar({ tipo: 'visible', valor: false }));
   win.loadFile('og.html');
   if (process.env.OG_CAPTURA) modoCaptura(win, 'og');
 }
 
-// Modo prueba: OG_CAPTURA=<carpeta> guarda capturas de la ventana (y del
-// tablero) para revisarlas sin mirar la pantalla. OG_PRUEBA_JS corre algo antes.
+// Modo prueba: OG_CAPTURA=<carpeta> guarda capturas del panel (el tablero
+// va dentro) para revisarlas sin mirar la pantalla. OG_PRUEBA_JS corre algo antes.
 function modoCaptura(w, nombre) {
   w.webContents.once('did-finish-load', async () => {
     const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -119,7 +138,7 @@ function modoCaptura(w, nombre) {
     const guardar = async (n) => fs.writeFileSync(path.join(process.env.OG_CAPTURA, `${nombre}-${n}.png`), (await w.webContents.capturePage()).toPNG());
     await guardar(1);
     // Uno o varios scripts (JSON con una lista): una captura despues de cada uno
-    const crudo = process.env[nombre === 'og' ? 'OG_PRUEBA_JS' : 'OG_PRUEBA_JS_TABLERO'];
+    const crudo = process.env.OG_PRUEBA_JS;
     let pasos = [];
     if (crudo) { try { pasos = JSON.parse(crudo); } catch { pasos = [crudo]; } if (!Array.isArray(pasos)) pasos = [crudo]; }
     for (let i = 0; i < pasos.length; i++) {
@@ -138,15 +157,37 @@ function mostrar() {
   win.focus();
 }
 
+// El tablero ya no es otra ventana: vive en el panel. Abrirlo muestra el panel con el tablero a la vista.
 function abrirTablero() {
-  if (tablero && !tablero.isDestroyed()) { tablero.show(); tablero.focus(); return; }
-  tablero = new BrowserWindow({
-    width: 1180, height: 760, minWidth: 820, minHeight: 520, title: 'og — tablero', backgroundColor: '#07080c',
-    autoHideMenuBar: true, icon: path.join(__dirname, 'icono.ico'),
-    webPreferences: { preload: path.join(__dirname, 'preload-tablero.js') },
-  });
-  tablero.loadFile('tablero.html');
-  if (process.env.OG_CAPTURA) modoCaptura(tablero, 'tablero');
+  if (modoPanel === 'compacto') crecerPanel();
+  mostrar();
+  enviar({ tipo: 'ver-tablero' });
+}
+
+// Despertada por voz, og no tapa la pantalla: panel compacto (orbe y chat, sin
+// tablero) al centro. Si Davis abre el tablero, crece a su tamano normal; al
+// esconderse vuelve todo a como estaba (el tamano lo repone esconderVentana).
+let modoPanel = 'normal';   // normal | compacto | crecido
+function panelCompacto(area) {
+  if (modoPanel === 'crecido') return win.getBounds();
+  modoPanel = 'compacto';
+  win.setMinimumSize(380, 520);
+  enviar({ tipo: 'compacto', valor: true });
+  return { width: Math.min(520, area.width), height: Math.min(800, area.height) };
+}
+function crecerPanel() {
+  if (modoPanel !== 'compacto') return;   // ya crecida: no recentrar si Davis la movio
+  modoPanel = 'crecido';
+  const d = screen.getDisplayMatching(win.getBounds()).workArea;
+  const width = Math.min(boundsNormales.width, d.width), height = Math.min(boundsNormales.height, d.height);
+  win.setBounds({ x: Math.round(d.x + (d.width - width) / 2), y: Math.round(d.y + (d.height - height) / 2), width, height });
+  win.setMinimumSize(720, 520);
+}
+function panelNormal() {
+  if (modoPanel === 'normal') return;
+  modoPanel = 'normal';
+  win.setMinimumSize(720, 520);
+  enviar({ tipo: 'compacto', valor: false });
 }
 
 function guardarAjustes() {
@@ -517,8 +558,10 @@ let boundsNormales = null;
 function mostrarAlCentro() {
   if (!win || win.isDestroyed()) crearVentana();
   const d = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
+  clearInterval(fundido); fundido = null;   // un despertar a mitad del fundido lo cancela (opacidad 1 mas abajo)
+  if (win.isMaximized()) win.unmaximize();   // maximizada, getBounds daria la pantalla entera
   if (!boundsNormales) boundsNormales = win.getBounds();
-  const { width, height } = boundsNormales;
+  const { width, height } = panelCompacto(d);
   const b = { x: Math.round(d.x + (d.width - width) / 2), y: Math.round(d.y + (d.height - height) / 2), width, height };
   win.setBounds(b);
   win.setOpacity(1);
@@ -530,20 +573,22 @@ function mostrarAlCentro() {
   traza('despertar: ventana al centro ' + JSON.stringify(win.getBounds()));
   enviar({ tipo: 'despertada' });
 }
+let fundido = null;   // el intervalo del fundido al esconderse
 function esconderVentana(conFundido = true) {
   if (!win || win.isDestroyed()) return;
   const fin = () => {
     win.hide();
     win.setOpacity(1);
     win.setAlwaysOnTop(false);
-    if (boundsNormales) { win.setBounds(boundsNormales); boundsNormales = null; }
+    if (boundsNormales) { win.setBounds(boundsNormales); boundsNormales = null; panelNormal(); }
     traza('ventana escondida');
   };
   if (!conFundido || !win.isVisible()) return fin();
   let o = 1;
-  const t = setInterval(() => {
+  clearInterval(fundido);
+  const t = fundido = setInterval(() => {
     o -= 0.1;
-    if (o <= 0 || win.isDestroyed()) { clearInterval(t); if (!win.isDestroyed()) fin(); return; }
+    if (o <= 0 || win.isDestroyed()) { clearInterval(t); fundido = null; if (!win.isDestroyed()) fin(); return; }
     win.setOpacity(o);
   }, 25);
 }
@@ -657,7 +702,14 @@ ipcMain.handle('tablero-eventos', (_e, id) => {
     return out.slice(-150);
   } catch { return []; }
 });
-ipcMain.handle('tablero-abrir', (_e, ruta) => { if (ruta && fs.existsSync(ruta)) shell.openPath(ruta); });
+// Solo abre carpetas conocidas (un proyecto o una corrida): nunca una ruta cualquiera que llegue de la pagina
+ipcMain.handle('tablero-abrir', (_e, ruta) => {
+  if (typeof ruta !== 'string' || !path.isAbsolute(ruta) || !fs.existsSync(ruta) || !fs.statSync(ruta).isDirectory()) return false;   // solo carpetas: nunca un .bat, .exe o .lnk
+  const raices = [D.CORRIDAS, ...proyectos.listar().map((p) => p.ruta)];
+  if (!raices.some((r) => proyectos.dentroDe(r, ruta))) return false;
+  shell.openPath(ruta);
+  return true;
+});
 ipcMain.handle('tablero-aprobar', (_e, { ruta, rel }) => {
   if (!proyectos.dentroDe(ruta, rel)) return false;
   builds.aprobar(path.resolve(ruta, rel)); alTablero(); return true;
