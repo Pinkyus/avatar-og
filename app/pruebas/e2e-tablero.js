@@ -89,7 +89,7 @@ const PASOS = [
 
 const env = {
   ...process.env, OG_PERFIL: dir('perfil'), OG_DATOS: DATOS, OG_BOT: BOT, OG_INICIO: dir('Inicio'), OG_PROYECTOS: dir('proyectos'),
-  OG_SIN_BOT: '1', OG_SIN_ARRANQUE: '1', OG_CEREBRO_FALSO: '1', OG_OIDO_FUENTE: ';', OG_TABLERO: '1',
+  OG_SIN_BOT: '1', OG_SIN_VIGILANTE: '1', OG_TRAZA: path.join(BASE, 'og.log'), OG_AJUSTES: path.join(BASE, 'ajustes.json'), OG_SIN_ARRANQUE: '1', OG_CEREBRO_FALSO: '1', OG_OIDO_FUENTE: ';', OG_TABLERO: '1',
   OG_CAPTURA: CAP, OG_PRUEBA_ESPERA: '500',
   // modoCaptura corre OG_PRUEBA_JS en og.html: cada paso se evalua dentro del iframe del tablero
   OG_PRUEBA_JS: JSON.stringify(PASOS.map((s) => `document.getElementById('tablero').contentWindow.eval(${JSON.stringify(s)})`)),

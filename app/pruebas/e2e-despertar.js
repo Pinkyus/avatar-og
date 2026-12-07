@@ -43,7 +43,7 @@ function lanzar(nombre, env, segundos) {
   const traza = path.join(dir, 'og.log');
   const e = {
     ...process.env, OG_PERFIL: path.join(dir, 'perfil'), OG_DATOS: path.join(dir, 'datos'), OG_BOT: path.join(dir, 'bot'),
-    OG_INICIO: path.join(dir, 'Inicio'), OG_MODELOS: MODELOS, OG_SIN_BOT: '1', OG_TRAZA: traza, OG_CAPTURA: path.join(dir, 'cap'),
+    OG_INICIO: path.join(dir, 'Inicio'), OG_MODELOS: MODELOS, OG_SIN_BOT: '1', OG_SIN_VIGILANTE: '1', OG_AJUSTES: path.join(dir, 'ajustes.json'), OG_TRAZA: traza, OG_CAPTURA: path.join(dir, 'cap'),
     OG_PRUEBA_ESPERA: '1000', OG_CEREBRO_FALSO: '1', ...env,
   };
   delete e.ELECTRON_RUN_AS_NODE;

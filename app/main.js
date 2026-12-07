@@ -63,7 +63,7 @@ fs.mkdirSync(TMP, { recursive: true });
 let win, tray, saliendo = false;
 
 // Ajustes que se guardan entre reinicios (los cambia el menu de la ventana)
-const AJUSTES = path.join(__dirname, 'ajustes.json');
+const AJUSTES = process.env.OG_AJUSTES || path.join(__dirname, 'ajustes.json');   // OG_AJUSTES: solo pruebas
 const ajustes = { voz: true, volumen: 0.8, modeloChat: 'opus', modeloVoz: 'sonnet', avisosEnVoz: true, escuchar: true, vozOg: 'defecto' };
 try { Object.assign(ajustes, JSON.parse(fs.readFileSync(AJUSTES, 'utf8'))); } catch {}
 delete ajustes.encendido;   // era del monito
@@ -76,9 +76,10 @@ if (process.env.OG_PERFIL) app.setPath('userData', process.env.OG_PERFIL);
 const FONDO = process.argv.includes('--fondo');
 if (!app.requestSingleInstanceLock()) process.exit(0);
 app.on('second-instance', (_e, argv) => { if (argv.includes('--tablero')) abrirTablero(); else if (!argv.includes('--fondo')) mostrar(); });
-const traza = (m) => { try { fs.appendFileSync(path.join(TMP, 'og.log'), `[${new Date().toLocaleTimeString()}] ${m}\n`); } catch {} };
+const ARCHIVO_TRAZA = process.env.OG_TRAZA || path.join(TMP, 'og.log');   // OG_TRAZA: solo pruebas
+const traza = (m) => { try { fs.appendFileSync(ARCHIVO_TRAZA, `[${new Date().toLocaleTimeString()}] ${m}\n`); } catch {} };
 // og.log guarda lo que oye la llamada: no crece para siempre (se vacia al pasar ~5 MB)
-try { if (fs.statSync(path.join(TMP, 'og.log')).size > 5e6) fs.writeFileSync(path.join(TMP, 'og.log'), ''); } catch {}
+try { if (fs.statSync(ARCHIVO_TRAZA).size > 5e6) fs.writeFileSync(ARCHIVO_TRAZA, ''); } catch {}
 
 function enviar(msg) { if (win && !win.isDestroyed()) win.webContents.send('og', msg); }
 function alTablero() { if (win && !win.isDestroyed()) win.webContents.send('tablero-cambio'); }
@@ -941,9 +942,9 @@ app.whenReady().then(async () => {
   }
   iniciarOido();
   if (ajustes.escuchar) despertar.encender(); else actualizarBandeja();
-  vigilante.iniciar();
-  setInterval(revisarLog, 400);
-  setInterval(revisarOutbox, 300);
+  if (!process.env.OG_SIN_VIGILANTE) vigilante.iniciar();   // OG_SIN_VIGILANTE=1: una og de prueba no avisa por las sesiones reales
+  // OG_SIN_BOT=1: tampoco lee el log ni el outbox reales del bot (no reproduce sus voces)
+  if (!process.env.OG_SIN_BOT) { setInterval(revisarLog, 400); setInterval(revisarOutbox, 300); }
   setInterval(revisarDiario, 500);
   if (process.argv.includes('--tablero') || process.env.OG_TABLERO) abrirTablero();
   if (process.env.OG_PRUEBA_FLUJO) setTimeout(flujoDePrueba, 1500);
