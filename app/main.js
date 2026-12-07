@@ -113,8 +113,14 @@ function crearVentana() {
   });
   win.on('resized', () => {
     if (win.isMaximized() || win.isFullScreen()) return;
+    if (modoPanel !== 'normal') return;   // el tamano del modo compacto no es el de Davis
     ajustes.tamano = win.getSize();
-    try { fs.writeFileSync(AJUSTES, JSON.stringify(ajustes, null, 2)); } catch {}
+    // solo el tamano: lo demas en memoria puede traer cambios de prueba (OG_MODELO) que no se guardan
+    try {
+      let guardados = {};
+      try { guardados = JSON.parse(fs.readFileSync(AJUSTES, 'utf8')); } catch {}
+      fs.writeFileSync(AJUSTES, JSON.stringify({ ...guardados, tamano: ajustes.tamano }, null, 2));
+    } catch {}
   });
   win.on('show', () => enviar({ tipo: 'visible', valor: true }));
   win.on('hide', () => enviar({ tipo: 'visible', valor: false }));
