@@ -185,6 +185,8 @@ const RETOMA_BUILD = (spec, plan) => `[Retomando un build cortado: no hay nadie 
     : 'Sigue exactamente donde quedaste, con el plan que ya tengas escrito; no empieces otro.') +
   ' Las reglas del build siguen valiendo: nadie puede responder preguntas, pruebas primero, casillas al dia y honestas.';
 
+const AVISO_SPEC_CAMBIO = 'OJO: la spec cambio desde que empezo este build (Davis aprobo la version nueva). Leela de nuevo antes de seguir: si una tarea pendiente ya no calza, corrigela en el plan sin borrar lo marcado, y si algo ya hecho contradice la spec nueva, agrega una tarea para ajustarlo.';
+
 const mismaRuta = (a, b) => path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase();
 
 function start_build({ project, model, path: rel, resume }) {
@@ -208,8 +210,9 @@ function start_build({ project, model, path: rel, resume }) {
   const act = C.activaEn(p.ruta);
   if (act) return { ok: false, text: `Ya hay ${act.tipo === 'build' ? 'un build' : 'una corrida'} trabajando en ${p.nombre}. No lanzo otro para lo mismo.` };
   const spec = d.rel.replace(/\\/g, '/');
+  const huella = sha(fs.readFileSync(d.abs, 'utf8'));
   if (!resume) {
-    const c = C.lanzar({ proyecto: p, prompt: ENCARGO_BUILD(spec), modelo, tipo: 'build', limiteMs: 6 * 3600000, extra: { spec: d.rel } });
+    const c = C.lanzar({ proyecto: p, prompt: ENCARGO_BUILD(spec), modelo, tipo: 'build', limiteMs: 6 * 3600000, extra: { spec: d.rel, sha256: huella } });
     C.marcarUltima(c.id);
     if (c.estado === 'fallo') return { ok: false, text: `No pude arrancar el build: ${c.error}. Al menos la spec esta escrita.` };
     return { ok: true, text: `Construyendo ${p.nombre} con ${modelo}: la spec esta aprobada y ya esta planificando. Te aviso cuando termine; "¿como va?" lo respondo leyendo su plan.` };
@@ -222,16 +225,19 @@ function start_build({ project, model, path: rel, resume }) {
   const sesion = previos[0].sesion || null;
   if (!sesion && !plan) return { ok: false, text: `No encuentro el plan de esa spec en ${p.nombre} (ningun plan la menciona) y el build anterior no guardo su sesion: no hay de donde retomar sin arriesgar seguir un plan equivocado. Lanzalo de nuevo con start_build sin resume.` };
   const planRel = plan ? path.relative(p.ruta, plan).replace(/\\/g, '/') : null;
+  // Davis re-aprobo una spec distinta desde el ultimo arranque: el build tiene que saberlo
+  const cambio = Boolean(previos[0].sha256) && previos[0].sha256 !== huella;
   let prompt = RETOMA_BUILD(spec, planRel);
+  if (cambio) prompt += ' ' + AVISO_SPEC_CAMBIO;
   if (!sesion) {
     prompt += `\n\nEl plan tal como esta ahora (${planRel}):\n\n${fs.readFileSync(plan, 'utf8')}\n\n` +
       `Esta es una sesion nueva, asi que aqui van las reglas originales del build. El paso 1 ya esta hecho (el plan existe): no escribas otro.\n\n${ENCARGO_BUILD(spec)}`;
   }
-  const c = C.lanzar({ proyecto: p, prompt, modelo, tipo: 'build', retomar: sesion, limiteMs: 6 * 3600000, extra: { spec: d.rel, plan: planRel } });
+  const c = C.lanzar({ proyecto: p, prompt, modelo, tipo: 'build', retomar: sesion, limiteMs: 6 * 3600000, extra: { spec: d.rel, plan: planRel, sha256: huella } });
   C.marcarUltima(c.id);
   if (c.estado === 'fallo') return { ok: false, text: `No pude retomar el build: ${c.error}. El plan sigue intacto.` };
   const donde = pr ? `, desde la tarea ${pr.actual.n}: ${pr.actual.titulo} (${pr.hechas} de ${pr.tareas.length} tareas ya hechas)` : '';
-  return { ok: true, text: `Retome el build de ${p.nombre} con ${modelo} ${sesion ? 'en la misma sesion de Claude' : 'en una sesion nueva que recibio el plan'}${donde}. El plan no se reescribe. Te aviso cuando termine.` };
+  return { ok: true, text: `Retome el build de ${p.nombre} con ${modelo} ${sesion ? 'en la misma sesion de Claude' : 'en una sesion nueva que recibio el plan'}${donde}. El plan no se reescribe.${cambio ? ' Ojo: la spec cambio desde que empezo el build (Davis aprobo otra version); se lo avise para que ajuste lo pendiente.' : ''} Te aviso cuando termine.` };
 }
 
 // ─────────── avance, leido del plan ───────────
