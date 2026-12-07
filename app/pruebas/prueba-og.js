@@ -187,6 +187,67 @@ fs.writeFileSync(path.join(PROY, '.env'), 'CLAVE=secreta\n');
     assert.strictEqual(p.tareas.length, 3);
   });
 
+  console.log('\nRetomar un build cortado');
+  // Lanzador falso: un claude.exe que no existe; nada se ejecuta y la corrida
+  // queda en fallo, pero su registro guarda lo que se iba a lanzar.
+  const terminada = () => new Promise((res) => corridas.configurar({
+    buscarClaude: () => path.join(PROY, 'no-existe', 'claude.exe'), entornoLimpio: () => ({}), alTerminar: res,
+  }));
+  terminada();
+  const PLAN = path.join(PROY, 'docs', 'superpowers', 'plans', 'plan.md');
+  const registro = (c) => { fs.mkdirSync(path.join(D.CORRIDAS, c.id), { recursive: true }); fs.writeFileSync(path.join(D.CORRIDAS, c.id, 'estado.json'), JSON.stringify(c)); };
+  const previo = { id: 'build-previo', tipo: 'build', proyecto: 'proyecto-prueba', ruta: PROY, spec: rel, modelo: 'sonnet',
+    estado: 'fallo', error: 'limite de uso', creada: '2026-01-01T00:00:00.000Z', sesion: 'ses-123', prompt: 'x' };
+  await prueba('resume sin build anterior se niega', async () => {
+    srv.nuevoTurno('chat');
+    const r = await h('start_build', { project: PROY, resume: true });
+    assert.ok(!r.ok && /No hay un build anterior/.test(r.text), r.text);
+  });
+  await prueba('resume con la spec cambiada despues de aprobarse se niega', async () => {
+    registro(previo);
+    srv.nuevoTurno('chat');
+    const r = await h('start_build', { project: PROY, resume: true });
+    assert.ok(!r.ok && /cambio/.test(r.text) && /retomar/.test(r.text), r.text);
+  });
+  await prueba('resume con una corrida viva en el proyecto se niega', async () => {
+    srv.nuevoTurno('chat');
+    assert.ok((await h('approve_document', { project: PROY })).ok);
+    const viva = { ...previo, id: 'build-vivo', estado: 'corriendo', sesion: null, creada: '2026-01-02T00:00:00.000Z' };
+    registro(viva);
+    srv.nuevoTurno('chat');
+    const r = await h('start_build', { project: PROY, resume: true });
+    registro({ ...viva, estado: 'cancelada' });
+    assert.ok(!r.ok && /Ya hay un build/.test(r.text), r.text);
+  });
+  await prueba('resume con sesion guardada: --resume de esa sesion, modelo anterior, plan intacto', async () => {
+    const antes = fs.readFileSync(PLAN, 'utf8');
+    srv.nuevoTurno('chat');
+    const fin = terminada();
+    const r = await h('start_build', { project: PROY, resume: true });
+    assert.ok(r.ok && /misma sesion/.test(r.text) && /tarea 2/.test(r.text), r.text);
+    const c = corridas.todas()[0];
+    assert.strictEqual(c.retoma, 'ses-123');
+    assert.strictEqual(c.modelo, 'sonnet');
+    assert.strictEqual(c.spec, rel);
+    assert.ok(/NO lo reescribas/.test(c.prompt), c.prompt);
+    await fin;
+    assert.strictEqual(fs.readFileSync(PLAN, 'utf8'), antes);
+  });
+  await prueba('resume sin sesion: corrida nueva que recibe el plan con sus casillas', async () => {
+    registro({ ...previo, sesion: null });
+    const antes = fs.readFileSync(PLAN, 'utf8');
+    srv.nuevoTurno('chat');
+    const fin = terminada();
+    const r = await h('start_build', { project: PROY, model: 'opus', resume: true });
+    assert.ok(r.ok && /sesion nueva/.test(r.text), r.text);
+    const c = corridas.todas()[0];
+    assert.strictEqual(c.retoma, null);
+    assert.strictEqual(c.modelo, 'opus');
+    assert.ok(c.prompt.includes('- [ ] d') && /primera casilla sin marcar/.test(c.prompt), c.prompt);
+    await fin;
+    assert.strictEqual(fs.readFileSync(PLAN, 'utf8'), antes);
+  });
+
   console.log('\nProyectos y corridas');
   await prueba('create_project nunca reutiliza una carpeta', async () => {
     assert.ok(!D.PROYECTOS.startsWith(path.join(os.homedir(), 'og-proyectos')), 'la prueba no debe usar og-proyectos real');

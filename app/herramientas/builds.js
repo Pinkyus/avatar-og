@@ -178,27 +178,58 @@ Este es Windows: usa comandos y rutas de Windows (PowerShell), no de Linux.
 
 Si el proyecto es un repositorio git, haz un commit por cada tarea completada y nunca hagas push. Cuando la ultima tarea este marcada y las pruebas pasen, detente y di en pocas lineas que construiste y como se ejecuta.`;
 
-function start_build({ project, model, path: rel }) {
+// Retomar: el plan y lo marcado se respetan. Con la sesion guardada claude ya
+// tiene todo el contexto; sin ella, una sesion nueva recibe las reglas y el plan.
+const RETOMA_BUILD = (spec, plan) => `[Retomando un build cortado: no hay nadie presente] Este build se corto a medias (por ejemplo, por el limite de uso). La spec aprobada sigue en ${spec}. ` +
+  (plan ? `El plan ya existe en ${plan}: NO lo reescribas ni empieces de nuevo. Lo marcado con "- [x]" ya esta hecho; comprueba rapido que el ultimo paso marcado de verdad quedo bien y sigue desde la primera casilla sin marcar, marcando a medida que avanzas.`
+    : 'Todavia no habia un plan escrito: sigue exactamente donde quedaste.') +
+  ' Las reglas del build siguen valiendo: nadie puede responder preguntas, pruebas primero, casillas al dia y honestas.';
+
+const mismaRuta = (a, b) => path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase();
+
+function start_build({ project, model, path: rel, resume }) {
   const r = P.resolver(project);
   if (r.problema) return { ok: false, text: r.problema };
   const p = r.proyecto;
-  const modelo = C.normalizarModelo(model);
-  if (!modelo) return { ok: false, text: '¿En que modelo corre el build, Opus para algo de verdad o Sonnet? Preguntale a Davis y llamame otra vez con su respuesta.' };
   const d = documento(p, rel);
-  if (d.problema) return { ok: false, text: d.problema + ' Escribela primero con draft_spec y muestrasela.' };
+  if (d.problema) return { ok: false, text: d.problema + (resume ? '' : ' Escribela primero con draft_spec y muestrasela.') };
+  // Los builds anteriores de ESTA spec, el mas nuevo primero (todas() ya viene ordenada)
+  const previos = resume ? C.todas().filter((c) => c.tipo === 'build' && c.spec === d.rel && mismaRuta(c.ruta, p.ruta)) : [];
+  if (resume && !previos.length) return { ok: false, text: `No hay un build anterior de esa spec en ${p.nombre} que retomar. Para empezarlo, llama start_build sin resume.` };
+  const modelo = C.normalizarModelo(model) || (previos[0] && previos[0].modelo);
+  if (!modelo) return { ok: false, text: '¿En que modelo corre el build, Opus para algo de verdad o Sonnet? Preguntale a Davis y llamame otra vez con su respuesta.' };
   const est = estadoDoc(d.abs);
   if (est !== 'aprobada') {
     deps.mostrar(vistaSpec(p, d));
     return { ok: false, text: est === 'reemplazada'
-      ? 'La spec cambio despues de que Davis la aprobo: se la volvi a mostrar; necesita su "aprobado" de nuevo antes de construir.'
+      ? `La spec cambio despues de que Davis la aprobo: se la volvi a mostrar; necesita su "aprobado" de nuevo antes de ${resume ? 'retomar' : 'construir'}.`
       : 'Davis todavia no aprueba la spec: se la mostre en la ventana. Cuando diga "aprobado" (o apriete el boton), arranco.' };
   }
   const act = C.activaEn(p.ruta);
   if (act) return { ok: false, text: `Ya hay ${act.tipo === 'build' ? 'un build' : 'una corrida'} trabajando en ${p.nombre}. No lanzo otro para lo mismo.` };
-  const c = C.lanzar({ proyecto: p, prompt: ENCARGO_BUILD(d.rel.replace(/\\/g, '/')), modelo, tipo: 'build', limiteMs: 6 * 3600000, extra: { spec: d.rel } });
+  const spec = d.rel.replace(/\\/g, '/');
+  if (!resume) {
+    const c = C.lanzar({ proyecto: p, prompt: ENCARGO_BUILD(spec), modelo, tipo: 'build', limiteMs: 6 * 3600000, extra: { spec: d.rel } });
+    C.marcarUltima(c.id);
+    if (c.estado === 'fallo') return { ok: false, text: `No pude arrancar el build: ${c.error}. Al menos la spec esta escrita.` };
+    return { ok: true, text: `Construyendo ${p.nombre} con ${modelo}: la spec esta aprobada y ya esta planificando. Te aviso cuando termine; "¿como va?" lo respondo leyendo su plan.` };
+  }
+  const plan = planDe(p.ruta);
+  const pr = progreso(p.ruta);
+  if (pr && !pr.actual) return { ok: false, text: `Todas las casillas del plan de ${p.nombre} ya estan marcadas: no hay nada que retomar. Cuentale a Davis y pregunta si falta algo.` };
+  const sesion = (previos.find((c) => c.sesion) || {}).sesion || null;
+  if (!sesion && !plan) return { ok: false, text: `El build anterior de ${p.nombre} se corto antes de escribir el plan y no guardo su sesion: no hay de donde retomar. Lanzalo de nuevo con start_build sin resume.` };
+  const planRel = plan ? path.relative(p.ruta, plan).replace(/\\/g, '/') : null;
+  let prompt = RETOMA_BUILD(spec, planRel);
+  if (!sesion) {
+    prompt += `\n\nEl plan tal como esta ahora (${planRel}):\n\n${fs.readFileSync(plan, 'utf8')}\n\n` +
+      `Esta es una sesion nueva, asi que aqui van las reglas originales del build. El paso 1 ya esta hecho (el plan existe): no escribas otro.\n\n${ENCARGO_BUILD(spec)}`;
+  }
+  const c = C.lanzar({ proyecto: p, prompt, modelo, tipo: 'build', retomar: sesion, limiteMs: 6 * 3600000, extra: { spec: d.rel } });
   C.marcarUltima(c.id);
-  if (c.estado === 'fallo') return { ok: false, text: `No pude arrancar el build: ${c.error}. Al menos la spec esta escrita.` };
-  return { ok: true, text: `Construyendo ${p.nombre} con ${modelo}: la spec esta aprobada y ya esta planificando. Te aviso cuando termine; "¿como va?" lo respondo leyendo su plan.` };
+  if (c.estado === 'fallo') return { ok: false, text: `No pude retomar el build: ${c.error}. El plan sigue intacto.` };
+  const donde = pr ? `, desde la tarea ${pr.actual.n}: ${pr.actual.titulo} (${pr.hechas} de ${pr.tareas.length} tareas ya hechas)` : '';
+  return { ok: true, text: `Retome el build de ${p.nombre} con ${modelo} ${sesion ? 'en la misma sesion de Claude' : 'en una sesion nueva que recibio el plan'}${donde}. El plan no se reescribe. Te aviso cuando termine.` };
 }
 
 // ─────────── avance, leido del plan ───────────
