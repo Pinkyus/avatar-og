@@ -103,6 +103,7 @@ function crearVentana() {
   win.webContents.on('did-finish-load', () => {
     enviar({ tipo: 'volumen', valor: ajustes.volumen });
     enviar({ tipo: 'visible', valor: win.isVisible() });   // con --fondo nace escondida: el tablero no sondea
+    actualizarBandeja();
   });
   win.once('ready-to-show', () => { if (!FONDO || process.env.OG_CAPTURA_VISIBLE) win.show(); });
   win.on('close', (e) => {
@@ -394,7 +395,7 @@ function aplicarOido() {
   oido.enviar(JSON.stringify({ cmd: estadoOido.deseado ? 'escuchar' : 'pausar' }));
 }
 function alEventoOido(m) {
-  if (m.evento === 'estado') { estadoOido.escuchando = m.escuchando; if (m.escuchando) estadoOido.error = ''; actualizarBandeja(); return; }
+  if (m.evento === 'estado') { traza('oido: ' + (m.escuchando ? 'escuchando "Oye og"' : 'no escucha')); estadoOido.escuchando = m.escuchando; if (m.escuchando) estadoOido.error = ''; actualizarBandeja(); return; }
   if (m.evento === 'candidato') { traza('oido: cree oir "' + m.gatillo + '"'); return; }
   if (m.evento === 'rechazado') { traza('oido: no era para mi: ' + m.texto); return; }
   if (m.evento === 'despertar') {
@@ -571,7 +572,10 @@ function mostrarAlCentro() {
   win.show();
   win.moveTop();
   win.focus();
-  traza('despertar: ventana al centro ' + JSON.stringify(win.getBounds()));
+  traza('despertar: ventana al centro ' + JSON.stringify({ ventana: win.getBounds(), pantalla: d }));
+  if (process.env.OG_CAPTURA) {
+    setTimeout(async () => { try { fs.writeFileSync(path.join(process.env.OG_CAPTURA, `despierta-${Date.now()}.png`), (await win.webContents.capturePage()).toPNG()); } catch {} }, 1500);
+  }
   enviar({ tipo: 'despertada' });
 }
 let fundido = null;   // el intervalo del fundido al esconderse
