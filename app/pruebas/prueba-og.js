@@ -436,6 +436,20 @@ fs.writeFileSync(path.join(PROY, '.env'), 'CLAVE=secreta\n');
   });
 
   console.log('\nVoz');
+  await prueba('turno que llego por "Oye og": sus acciones exigen clic; el de una llamada abierta a mano, no', async () => {
+    const { exigeClic } = require(path.join(APP, 'herramientas', 'servidor'));
+    srv.nuevaGeneracion('voz');
+    for (const [origen, clic] of [['oye-og', true], ['llamada', false], [null, false]]) {
+      srv.origen('voz', origen); srv.nuevoTurno('voz');
+      const r = await h('run_command', { project: PROY, command: 'python demo.py' }, 'voz');
+      assert.ok(r.ok, r.text);
+      assert.strictEqual(/clic/.test(r.text), clic, r.text);
+      const [a] = srv.tomarPreparadas('voz');
+      assert.strictEqual(a.origen, origen);
+      assert.strictEqual(exigeClic(a), clic, String(origen));
+    }
+    srv.origen('voz', null);
+  });
   await prueba('freno: frases enteras, no "para el lunes"', async () => {
     for (const s of ['Para.', '¡Pará!', 'espera', 'No.', 'cancela', 'Cállate']) assert.ok(esParar(s), s);
     for (const s of ['para el lunes', 'no se', 'espera que te cuento algo largo']) assert.ok(!esParar(s), s);

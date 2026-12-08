@@ -57,6 +57,7 @@ function ajeno(fuente, texto) {
 function crearServidor({ traza = () => {}, alUsar = () => {} } = {}) {
   const estado = {};        // canal -> { turno: fuente|null, generacion: fuente|null }
   const preparadas = {};    // canal -> [acciones preparadas en este turno]
+  const origenes = {};      // canal -> de donde vino el turno en curso ('oye-og' = desperto por voz)
   const ver = (c) => (estado[c] = estado[c] || { turno: null, generacion: null });
 
   const api = {
@@ -71,6 +72,8 @@ function crearServidor({ traza = () => {}, alUsar = () => {} } = {}) {
     },
     contaminado(canal) { return { ...ver(canal) }; },
     // Al terminar el turno: lo preparado se entrega para leerlo y ejecutarlo
+    // main.js lo dice al empezar cada turno; cada accion preparada lleva el origen de su turno
+    origen(canal, valor) { origenes[canal] = valor || null; },
     tomarPreparadas(canal) { const l = preparadas[canal] || []; preparadas[canal] = []; return l; },
     descartarPreparadas(canal) { preparadas[canal] = []; },
     puerto: null,
@@ -97,9 +100,10 @@ function crearServidor({ traza = () => {}, alUsar = () => {} } = {}) {
     if (CONTAMINAN[tool]) api.marcar(canal, CONTAMINAN[tool]);
     try { alUsar(canal, tool, Boolean(r.ok)); } catch {}
     if (r.preparar) {
-      (preparadas[canal] = preparadas[canal] || []).push({ ...r.preparar, herramienta: tool });
+      (preparadas[canal] = preparadas[canal] || []).push({ ...r.preparar, herramienta: tool, origen: origenes[canal] || null });
     }
     let text = String(r.text || '');
+    if (r.preparar && origenes[canal] === 'oye-og') text += ' (Llego por "Oye og": esta vez NO sale sola; espera que Davis haga clic en Hacer en la tarjeta. Diselo.)';
     if (text.length > MAX_TEXTO) text = text.slice(0, MAX_TEXTO) + '\n(...recortado)';
     if (CONTAMINAN[tool] && r.ok) text = ajeno(CONTAMINAN[tool], text);
     return { ok: Boolean(r.ok), text, image: r.image };
@@ -142,4 +146,8 @@ function crearServidor({ traza = () => {}, alUsar = () => {} } = {}) {
   return api;
 }
 
-module.exports = { crearServidor, ajeno, CONTAMINAN, ACTUAN, ESCRIBEN_MEMORIA, implementadas: () => Object.keys(HANDLERS) };
+// Lo que llego por "Oye og" pudo decirlo cualquiera cerca del microfono (o la tele):
+// sus acciones esperan un clic de Davis, nunca se hacen solas a los 6 s.
+const exigeClic = (accion) => Boolean(accion) && accion.origen === 'oye-og';
+
+module.exports = { crearServidor, exigeClic, ajeno, CONTAMINAN, ACTUAN, ESCRIBEN_MEMORIA, implementadas: () => Object.keys(HANDLERS) };

@@ -28,6 +28,7 @@ contextBridge.exposeInMainWorld('og', {
 
   // tarjetas: cancelar una accion antes de que ocurra, aprobar una spec
   cancelarAccion: (id) => ipcRenderer.send('cancelar-accion', id),
+  confirmarAccion: (id) => ipcRenderer.send('confirmar-accion', id),
   aprobarSpec: (ruta, rel) => ipcRenderer.invoke('aprobar-spec', { ruta, rel }),
 
   // ajustes y ventanas

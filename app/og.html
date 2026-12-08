@@ -348,21 +348,29 @@ const acciones = new Map();
 function tarjetaAccion(t) {
   const d = el('div', 'tarjeta accion');
   const h = el('h4');
-  h.append(el('span', '', t.titulo), el('span', 'estado-doc pendiente', 'en unos segundos'));
+  // Lo que llego por "Oye og" no sale solo: espera el clic en Hacer (sin cuenta regresiva)
+  h.append(el('span', '', t.titulo), el('span', 'estado-doc pendiente', t.confirmar ? 'espera tu clic' : 'en unos segundos'));
   const barra = el('div', 'barra'); const i = el('i'); barra.append(i);
   const pie = el('div', 'pie');
   const cancelar = el('button', '', 'Cancelar');
   cancelar.onclick = () => { og.cancelarAccion(t.id); cancelar.disabled = true; };
   pie.append(cancelar);
+  let hacer = null;
+  if (t.confirmar) {
+    hacer = el('button', 'primario', 'Hacer');
+    hacer.onclick = () => { og.confirmarAccion(t.id); hacer.disabled = cancelar.disabled = true; };
+    pie.append(hacer);
+  }
   d.append(h, el('div', 'detalle', t.detalle), barra, pie);
   agregarTarjeta(d);
-  acciones.set(t.id, { d, h, cancelar, barra });
-  requestAnimationFrame(() => { i.style.transitionDuration = t.ms + 'ms'; i.style.width = '0%'; });
+  acciones.set(t.id, { d, h, cancelar, hacer, barra });
+  if (!t.confirmar) requestAnimationFrame(() => { i.style.transitionDuration = t.ms + 'ms'; i.style.width = '0%'; });
 }
 function finAccion(m) {
   const a = acciones.get(m.id);
   if (!a) return;
   a.cancelar.remove();
+  if (a.hacer) a.hacer.remove();
   a.barra.remove();
   a.h.lastChild.textContent = m.texto === 'Cancelado.' ? 'cancelada' : 'hecha';
   a.h.lastChild.className = 'estado-doc ' + (m.texto === 'Cancelado.' ? 'reemplazada' : 'aprobada');

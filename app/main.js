@@ -29,7 +29,7 @@ const D = require('./datos');
 D.preparar();
 const { crearLlamada } = require('./llamada');
 const { crearCerebro, esParar, esEmpezarDeCero, leerDiario, buscarClaude, entornoLimpio, DIARIO } = require('./cerebro');
-const { crearServidor } = require('./herramientas/servidor');
+const { crearServidor, exigeClic } = require('./herramientas/servidor');
 const sesiones = require('./herramientas/sesiones');
 const corridas = require('./herramientas/corridas');
 const builds = require('./herramientas/builds');
@@ -254,7 +254,8 @@ uso.alCruzarUmbral((texto) => avisar(texto, 'normal'));
 // su turno, con unos segundos para cancelar (boton, Esc o "para"), y recien ahi
 // se ejecuta. Como _perform_staged_steers de JARVIS.
 const VENTANA_CANCELAR_MS = 6000;
-const pendientes = new Map();   // id -> { cancelar() }
+const pendientes = new Map();   // id -> { cancelar(), confirmar() }
+const ESPERA_CLIC_MS = 3 * 60000;   // lo que llego por "Oye og" espera un clic; sin clic en 3 min, no se hace
 let nAccion = 0;
 let corte = 0;   // sube con cada "para"/Esc: lo que quedaba por hacer de un turno ya no se hace
 async function procesarPreparadas(canal) {
@@ -265,15 +266,17 @@ async function procesarPreparadas(canal) {
     if (cortado || corte !== miCorte) { traza('accion descartada (cancelaste antes): ' + a.titulo); continue; }
     const id = 'a' + (++nAccion);
     let cancelada = false;
-    const fin = new Promise((resolve) => pendientes.set(id, { cancelar: () => { cancelada = true; resolve(); } }));
+    const clic = exigeClic(a);
+    const fin = new Promise((resolve) => pendientes.set(id, { cancelar: () => { cancelada = true; resolve(); }, confirmar: resolve }));
     // La lectura: en la llamada se dice; siempre se muestra la tarjeta con cuenta regresiva
     let espera = VENTANA_CANCELAR_MS;
     if (llamada.activa) {
       const audio = await llamada.sintetizarAviso(a.leer);
       if (audio) { enviar({ tipo: 'decir', audio }); espera += Math.round(audio.length / 6); }   // ~48 kbps: bytes/6 = ms
     }
-    enviar({ tipo: 'tarjeta', tarjeta: { tipo: 'accion', id, titulo: a.titulo, detalle: a.detalle, ms: espera } });
-    await Promise.race([fin, new Promise((r) => setTimeout(r, espera))]);
+    enviar({ tipo: 'tarjeta', tarjeta: { tipo: 'accion', id, titulo: a.titulo, detalle: a.detalle, ms: espera, confirmar: clic } });
+    if (clic) await Promise.race([fin, new Promise((r) => setTimeout(() => { cancelada = true; r(); }, ESPERA_CLIC_MS))]);
+    else await Promise.race([fin, new Promise((r) => setTimeout(r, espera))]);
     pendientes.delete(id);
     if (cancelada) { cortado = true; enviar({ tipo: 'accion-fin', id, texto: 'Cancelado.' }); traza('accion cancelada: ' + a.titulo); continue; }
     let r;
@@ -290,6 +293,7 @@ function cancelarPendientes() {
   servidor.descartarPreparadas('voz');
 }
 ipcMain.on('cancelar-accion', (_e, id) => { const p = pendientes.get(id); if (p) p.cancelar(); });
+ipcMain.on('confirmar-accion', (_e, id) => { const p = pendientes.get(id); if (p) p.confirmar(); });
 
 // ───────────────────────── chat escrito ─────────────────────────
 const ESTILO_CHAT = [
@@ -498,6 +502,7 @@ ipcMain.on('llamada', async (_e, on) => {
 // Un turno de la llamada (frase grabada o texto ya transcrito): mientras dura,
 // og no se esconde; al terminar, si no hay audio sonando, empieza a contar.
 async function turno(fn) {
+  servidor.origen('voz', despertar.estado().porVoz ? 'oye-og' : 'llamada');
   despertar.pensando(true);
   let r = '';
   try { r = await fn(); } catch (err) { traza('turno: ' + err.message); }
@@ -982,6 +987,7 @@ async function flujoDePrueba() {
   const proy = process.env.OG_PRUEBA_FLUJO;
   const h = (tool, args) => servidor.ejecutar(tool, args, 'chat');
   servidor.nuevoTurno('chat');
+  servidor.origen('chat', process.env.OG_PRUEBA_ORIGEN);
   traza('flujo prueba: ' + JSON.stringify(await h('propose_options', { title: 'Como guardar el carrito', recommended: 2, why: 'es lo mas simple que sobrevive a cerrar la app',
     options: [{ label: 'En memoria', summary: 'Un diccionario en Python; se pierde al cerrar.', pros: 'cero configuracion', cons: 'no persiste' },
       { label: 'Archivo JSON', summary: 'Se guarda en carrito.json junto al programa.', pros: 'persiste y se lee a mano', cons: 'un usuario a la vez' },
@@ -991,7 +997,8 @@ async function flujoDePrueba() {
   avisar('"Carrito funcional e-commerce" te necesita: esta pidiendo un permiso.', 'urgente');
   traza('flujo prueba: ' + JSON.stringify(await h('run_command', { project: proy, command: 'python demo.py' })));
   procesarPreparadas('chat');
-  setTimeout(cancelarPendientes, 2500);   // la prueba cancela: no abre una terminal de verdad
+  // la prueba cancela: no abre una terminal de verdad (con OG_PRUEBA_ORIGEN=oye-og, pasados los 6 s: no debe haberse hecho sola)
+  setTimeout(cancelarPendientes, process.env.OG_PRUEBA_ORIGEN ? 9000 : 2500);
 }
 app.on('before-quit', () => {
   saliendo = true; llamada.terminar(); cerebroChat.cerrar(); vigilante.detener(); servidor.cerrar();
