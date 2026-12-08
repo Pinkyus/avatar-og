@@ -14,6 +14,7 @@ process.env.OG_DATOS = path.join(tmp, 'datos');
 process.env.OG_BOT = path.join(tmp, 'bot');
 process.env.OG_PROYECTOS = path.join(tmp, 'og-proyectos');
 process.env.OG_CRITICO = path.join(process.env.OG_PROYECTOS, 'critico');   // resolver no acepta carpetas temporales sueltas
+process.env.OG_PERFIL = path.join(tmp, 'perfil');   // OG_CRITICO solo vale en una og aislada
 fs.mkdirSync(process.env.OG_BOT, { recursive: true });
 fs.mkdirSync(path.join(process.env.OG_CRITICO, 'critico'), { recursive: true });
 fs.writeFileSync(path.join(process.env.OG_BOT, 'memoria.md'), '- El usuario se llama Davis.\n');
@@ -85,8 +86,38 @@ async function prueba(nombre, fn) {
   await prueba('sin la SKILL.md no se activa', async () => {
     const skill = C.SKILL;
     fs.renameSync(skill, skill + '.x');
-    try { assert.ok(/No encuentro/.test(C.aplicar('activa el crítico').respuesta)); assert.strictEqual(C.activo(), false); }
+    try { assert.ok(/No pude cargar.*no existe/.test(C.aplicar('activa el crítico').respuesta)); assert.strictEqual(C.activo(), false); }
     finally { fs.renameSync(skill + '.x', skill); }
+  });
+  await prueba('una SKILL.md de mas de 20 KB no se carga', async () => {
+    const skill = C.SKILL, antes = fs.readFileSync(skill);
+    fs.writeFileSync(skill, antes + 'x'.repeat(21 * 1024));
+    try { assert.ok(/No pude cargar.*20 KB/.test(C.aplicar('activa el crítico').respuesta)); assert.strictEqual(C.activo(), false); }
+    finally { fs.writeFileSync(skill, antes); }
+  });
+  await prueba('OG_CRITICO no vale sin OG_PERFIL (og aislada)', async () => {
+    const ruta = require.resolve(path.join(APP, 'herramientas', 'critico'));
+    const guardado = require.cache[ruta], perfil = process.env.OG_PERFIL;
+    delete require.cache[ruta]; delete process.env.OG_PERFIL;
+    try { assert.notStrictEqual(require(ruta).RAIZ, process.env.OG_CRITICO); }
+    finally { process.env.OG_PERFIL = perfil; require.cache[ruta] = guardado; }
+  });
+  await prueba('si la SKILL.md cambio desde la ultima vez, avisa (sin bloquear)', async () => {
+    let huella = null;
+    C.configurar({ leer: () => huella, guardar: (h) => { huella = h; } });
+    const r1 = C.aplicar('activa la skill crítico');
+    assert.ok(!r1.aviso && /^[0-9a-f]{64}$/.test(huella), 'primera vez sin aviso');
+    C.aplicar('desactiva la skill crítico');
+    assert.ok(!C.aplicar('activa la skill crítico').aviso, 'sin cambios no avisa');
+    C.aplicar('desactiva la skill crítico');
+    const skill = C.SKILL, antes = fs.readFileSync(skill);
+    fs.appendFileSync(skill, '\nREGLA-NUEVA\n');
+    try {
+      const r = C.aplicar('activa la skill crítico');
+      assert.ok(/cambio desde la ultima vez/.test(r.respuesta) && r.respuesta.includes(skill), r.respuesta);
+      assert.strictEqual(C.activo(), true);
+      assert.ok(promptSistema('e', 'chat').includes('REGLA-NUEVA'));
+    } finally { C.aplicar('desactiva la skill crítico'); fs.writeFileSync(skill, antes); C.configurar({ leer: () => null, guardar: () => {} }); }
   });
 
   console.log('\nSeguridad');

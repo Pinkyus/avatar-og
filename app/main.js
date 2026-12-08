@@ -31,6 +31,8 @@ const { crearLlamada } = require('./llamada');
 const { crearCerebro, esParar, esEmpezarDeCero, leerDiario, buscarClaude, entornoLimpio, DIARIO } = require('./cerebro');
 const critico = require('./herramientas/critico');
 critico.alCambiar((activo) => enviar({ tipo: 'critico', activo }));   // el chip "critico" del chat
+// la huella de la ultima SKILL.md cargada: si cambia, og avisa (ajustes ya se cargo arriba: funcion, no valor)
+critico.configurar({ leer: () => ajustes.huellaCritico || null, guardar: (h) => { ajustes.huellaCritico = h; guardarAjustes(); } });
 const { crearServidor } = require('./herramientas/servidor');
 const sesiones = require('./herramientas/sesiones');
 const corridas = require('./herramientas/corridas');
@@ -351,6 +353,7 @@ ipcMain.handle('chat-preguntar', async (_e, texto) => {
   // "activa/desactiva la skill critico": solo con lo que Davis escribio, antes de juntarlo con nada
   const c = critico.aplicar(texto);
   if (c && !c.resto) return c.respuesta;
+  if (c && c.aviso) enviar({ tipo: 'diario', quien: 'og', texto: c.aviso, canal: '' });
   if (c) texto = c.resto;
   const r = await cerebroChat.preguntar(texto, (pedazo) => enviar({ tipo: 'chat-pedazo', texto: pedazo }));
   if (r !== null) procesarPreparadas('chat');
