@@ -4,9 +4,13 @@
 //  propose_options -> tarjetas con 2-4 enfoques en la ventana de og
 //  draft_spec      -> la spec escrita DENTRO del proyecto y mostrada con
 //                     secciones numeradas y boton Aprobar
-//  approve_document-> la aprobacion es un ACTO registrado: un JSON al lado de
-//                     la spec con la huella (sha256) del texto exacto. Si el
-//                     texto cambia, la spec queda "reemplazada".
+//  approve_document-> NO aprueba: muestra la spec con su boton Aprobar. La
+//                     aprobacion es un ACTO de Davis (boton en og o el tablero,
+//                     por IPC): un JSON al lado de la spec con la huella
+//                     (sha256) del texto exacto y una firma HMAC con una clave
+//                     que vive en el perfil de Electron, fuera del alcance del
+//                     modelo. Un JSON escrito por otro (una corrida, el modelo)
+//                     no tiene firma valida: cuenta como "pendiente".
 //  start_build     -> solo arranca sobre una spec APROBADA tal como esta
 //                     (JARVIS la da por aprobada al arrancar; og la exige)
 //  build_status    -> avance leido de las casillas del plan, nunca adivinado
@@ -24,7 +28,7 @@ const C = require('./corridas');
 const SPECS = path.join('docs', 'superpowers', 'specs');
 const PLANES = path.join('docs', 'superpowers', 'plans');
 
-let deps = { mostrar: () => {} };
+let deps = { mostrar: () => {}, clave: null };
 function configurar(d) { deps = { ...deps, ...d }; }
 
 const hoy = () => new Date().toISOString().slice(0, 10);
@@ -48,17 +52,40 @@ function secciones(texto) {
 
 // ─────────── aprobacion ───────────
 const archivoAprob = (abs) => abs.replace(/\.md$/i, '') + '.aprobacion.json';
+// La firma ata la huella a ESTA ruta: copiar una aprobacion valida a otra spec no sirve.
+const firma = (abs, huella) => crypto.createHmac('sha256', deps.clave).update(path.resolve(abs).toLowerCase() + '\n' + huella).digest('hex');
+function firmaValida(abs, a) {
+  if (!deps.clave || !a || typeof a.sha256 !== 'string' || typeof a.firma !== 'string') return false;
+  const esperada = Buffer.from(firma(abs, a.sha256)), dada = Buffer.from(a.firma);
+  return dada.length === esperada.length && crypto.timingSafeEqual(dada, esperada);
+}
 function estadoDoc(abs) {
   let texto;
   try { texto = fs.readFileSync(abs, 'utf8'); } catch { return 'no_existe'; }
   let a = null;
   try { a = JSON.parse(fs.readFileSync(archivoAprob(abs), 'utf8')); } catch {}
-  if (!a) return 'pendiente';
+  if (!firmaValida(abs, a)) return 'pendiente';
   return a.sha256 === sha(texto) ? 'aprobada' : 'reemplazada';
 }
+// Solo la llama main.js desde el boton Aprobar (IPC). Ninguna herramienta del cerebro.
 function aprobar(abs) {
-  const texto = fs.readFileSync(abs, 'utf8');
-  fs.writeFileSync(archivoAprob(abs), JSON.stringify({ sha256: sha(texto), aprobada: new Date().toISOString(), por: 'Davis' }, null, 2));
+  if (!deps.clave) throw new Error('sin clave de aprobaciones');
+  const huella = sha(fs.readFileSync(abs, 'utf8'));
+  fs.writeFileSync(archivoAprob(abs), JSON.stringify({ sha256: huella, firma: firma(abs, huella), aprobada: new Date().toISOString(), por: 'Davis' }, null, 2));
+}
+// La clave vive en el perfil de Electron (userData), nunca en el proyecto ni en ~/.og.
+// Con safeStorage (DPAPI) se guarda cifrada; si no hay, en claro (se nota en el nombre).
+function claveDe(dir, safeStorage) {
+  const cifrada = Boolean(safeStorage && safeStorage.isEncryptionAvailable());
+  const f = path.join(dir, cifrada ? 'aprobaciones.clave.dpapi' : 'aprobaciones.clave');
+  try {
+    const b = fs.readFileSync(f);
+    return Buffer.from(cifrada ? safeStorage.decryptString(b) : b.toString('utf8'), 'hex');
+  } catch {}
+  const hex = crypto.randomBytes(32).toString('hex');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(f, cifrada ? safeStorage.encryptString(hex) : hex, { mode: 0o600 });
+  return Buffer.from(hex, 'hex');
 }
 
 function specsDe(ruta) {
@@ -140,14 +167,16 @@ function review_document({ project, section, path: rel }) {
   return { ok: true, text: `${n}. ${s.titulo}\n${s.cuerpo.slice(0, 3000)}` };
 }
 
+// El modelo no puede aprobar: solo le muestra a Davis la spec con el boton Aprobar.
 function approve_document({ project, path: rel }) {
   const r = P.resolver(project);
   if (r.problema) return { ok: false, text: r.problema };
   const d = documento(r.proyecto, rel);
   if (d.problema) return { ok: false, text: d.problema };
-  aprobar(d.abs);
-  deps.mostrar(vistaSpec(r.proyecto, d));
-  return { ok: true, text: `Spec aprobada tal como esta ahora en ${r.proyecto.nombre}.` };
+  const vista = vistaSpec(r.proyecto, d);
+  deps.mostrar(vista);
+  if (vista.estado === 'aprobada') return { ok: true, text: `La spec de ${r.proyecto.nombre} ya esta aprobada tal como esta.` };
+  return { ok: true, text: `Le mostre la spec de ${r.proyecto.nombre} a Davis. Yo no puedo aprobarla: solo cuenta cuando Davis aprieta el boton Aprobar en la ventana o en el tablero. Diselo en una frase.` };
 }
 
 const ENCARGO_BUILD = (spec) => `[Build largo: no hay nadie presente] Vas a construir un proyecto real a partir de un diseño ya decidido, de principio a fin, en una sola sesion larga. Nadie esta mirando y nadie puede responder: ninguna respuesta te puede llegar, asi que terminar tu turno para preguntar algo significa que el trabajo simplemente no se hace. No hay limite de tiempo; tomate lo que el trabajo honestamente necesite.
@@ -383,5 +412,5 @@ function open_in_terminal({ project }) {
 
 module.exports = {
   handlers: { propose_options, draft_spec, review_document, approve_document, start_build, build_status, run_command, open_in_terminal },
-  configurar, secciones, estadoDoc, aprobar, specsDe, vistaSpec, progreso, problemaComando,
+  configurar, secciones, estadoDoc, aprobar, claveDe, specsDe, vistaSpec, progreso, problemaComando,
 };

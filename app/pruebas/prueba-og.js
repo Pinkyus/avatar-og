@@ -29,6 +29,8 @@ const corridas = require(path.join(APP, 'herramientas', 'corridas'));
 const P = require(path.join(APP, 'herramientas', 'proyectos'));
 const { crearCortador, esParar, esEmpezarDeCero } = require(path.join(APP, 'cerebro'));
 const { NOMBRES } = require(path.join(APP, 'herramientas', 'catalogo'));
+const CLAVE = require('crypto').randomBytes(32);   // en og la pone main.js desde el perfil de Electron
+builds.configurar({ clave: CLAVE });
 
 let ok = 0, mal = 0;
 async function prueba(nombre, fn) {
@@ -165,11 +167,47 @@ fs.writeFileSync(path.join(PROY, '.env'), 'CLAVE=secreta\n');
     const r = await h('start_build', { project: PROY, model: 'sonnet' });
     assert.ok(!r.ok && /no aprueba|todavia/.test(r.text), r.text);
   });
-  await prueba('approve_document registra la huella (en otro turno)', async () => {
-    srv.nuevoTurno('chat');   // escrita y aprobada en el mismo turno no vale (prueba-mejoras.test.js)
+  await prueba('approve_document (el modelo) NO aprueba: solo muestra el boton', async () => {
+    srv.nuevoTurno('chat');
     const r = await h('approve_document', { project: PROY });
-    assert.ok(r.ok, r.text);
+    assert.ok(r.ok && /no puedo aprobarla/.test(r.text), r.text);
+    assert.strictEqual(builds.estadoDoc(path.join(PROY, rel)), 'pendiente');
+  });
+  await prueba('aprobacion falsificada (JSON con la huella correcta, sin firma o con otra clave) se rechaza', async () => {
+    const abs = path.join(PROY, rel);
+    const aprob = abs.replace(/\.md$/i, '') + '.aprobacion.json';
+    const huella = require('crypto').createHash('sha256').update(fs.readFileSync(abs, 'utf8').replace(/\r\n/g, '\n')).digest('hex');
+    fs.writeFileSync(aprob, JSON.stringify({ sha256: huella, por: 'Davis' }));
+    assert.strictEqual(builds.estadoDoc(abs), 'pendiente');
+    fs.writeFileSync(aprob, JSON.stringify({ sha256: huella, firma: 'f'.repeat(64) }));
+    assert.strictEqual(builds.estadoDoc(abs), 'pendiente');
+    // firmada con OTRA clave (la que adivinaria quien no lee el perfil de Electron)
+    builds.configurar({ clave: Buffer.alloc(32) }); builds.aprobar(abs); builds.configurar({ clave: CLAVE });
+    assert.strictEqual(builds.estadoDoc(abs), 'pendiente');
+    const r = await h('start_build', { project: PROY, model: 'sonnet' });
+    assert.ok(!r.ok && /no aprueba|todavia/.test(r.text), r.text);
+    fs.rmSync(aprob);
+  });
+  await prueba('aprobacion valida (boton de Davis) pasa', async () => {
+    builds.aprobar(path.join(PROY, rel));
     assert.strictEqual(builds.estadoDoc(path.join(PROY, rel)), 'aprobada');
+  });
+  await prueba('copiar una aprobacion valida a otra spec no la aprueba', async () => {
+    const abs = path.join(PROY, rel);
+    const otra = abs.replace(/\.md$/i, '-copia.md');
+    fs.copyFileSync(abs, otra);
+    fs.copyFileSync(abs.replace(/\.md$/i, '') + '.aprobacion.json', otra.replace(/\.md$/i, '') + '.aprobacion.json');
+    assert.strictEqual(builds.estadoDoc(otra), 'pendiente');
+    fs.rmSync(otra); fs.rmSync(otra.replace(/\.md$/i, '') + '.aprobacion.json');
+  });
+  await prueba('la clave vive fuera del alcance: read_file no lee la aprobacion y el perfil no es proyecto', async () => {
+    const r = await h('read_file', { project: PROY, path: rel.replace(/\.md$/i, '') + '.aprobacion.json' });
+    assert.ok(!r.ok, r.text);
+    assert.ok(P.carpetaPrivada(path.join(process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming'), 'og-avatar')));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'og-clave-'));
+    const k1 = builds.claveDe(dir), k2 = builds.claveDe(dir);
+    assert.ok(k1.length === 32 && k1.equals(k2), 'la clave se guarda y se relee igual');
+    srv.nuevaGeneracion('chat'); srv.nuevoTurno('chat');   // read_file contamino el turno
   });
   await prueba('cambiar la spec la deja reemplazada', async () => {
     await h('draft_spec', { project: PROY, title: 'Carrito', markdown: md + '\n\n## Como se prueba\nCon pytest.' });
@@ -226,7 +264,7 @@ fs.writeFileSync(path.join(PROY, '.env'), 'CLAVE=secreta\n');
   });
   await prueba('resume con una corrida viva en el proyecto se niega', async () => {
     srv.nuevoTurno('chat');
-    assert.ok((await h('approve_document', { project: PROY })).ok);
+    builds.aprobar(path.join(PROY, rel));   // el boton de Davis
     const viva = { ...previo, id: 'build-vivo', estado: 'corriendo', sesion: null, creada: '2025-12-31T00:00:00.000Z' };
     registro(viva);
     const { r } = await retomar();

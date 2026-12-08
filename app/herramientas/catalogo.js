@@ -157,8 +157,9 @@ const HERRAMIENTAS = [
   },
   {
     name: 'approve_document',
-    description: 'Registra que Davis aprobo la spec tal como esta ahora (guarda una huella del texto exacto). Si ' +
-      'despues cambia, queda "reemplazada" y necesita su visto bueno otra vez. Solo cuando Davis dijo "aprobado".',
+    description: 'Le muestra a Davis la spec con su boton Aprobar. Tu NO puedes aprobarla: solo cuenta cuando Davis ' +
+      'aprieta Aprobar en la ventana o en el tablero (queda firmada con la huella del texto exacto; si despues ' +
+      'cambia, queda "reemplazada"). Usalo cuando Davis diga "aprobado" para que la apruebe con el boton.',
     inputSchema: obj({ project: PROYECTO, path: str('Opcional: ruta del documento dentro del proyecto.') }, ['project']),
   },
   {

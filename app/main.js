@@ -12,7 +12,7 @@
 //   interrumpir.js           hablarle encima a og: se calla y escucha
 //
 // Y sigue conectada al bot de Telegram sin tocarlo (bot.log, outbox, diario.md).
-const { app, BrowserWindow, Tray, Menu, nativeImage, screen, ipcMain, session, shell, Notification } = require('electron');
+const { app, BrowserWindow, Tray, Menu, nativeImage, screen, ipcMain, session, shell, Notification, safeStorage } = require('electron');
 
 // electron.exe <app> --solo-arranque activar|desactivar|leer: solo el acceso
 // directo de Inicio y salir (lo usan iniciar-og.cmd y las pruebas).
@@ -934,6 +934,8 @@ app.whenReady().then(async () => {
   session.defaultSession.setPermissionRequestHandler((_wc, permiso, cb) => cb(permiso === 'media'));
   session.defaultSession.setPermissionCheckHandler((_wc, permiso) => permiso === 'media');
   traza('inicio (og/JARVIS), datos en ' + D.DATOS);
+  // La clave que firma las aprobaciones: en el perfil de Electron, fuera del alcance del cerebro
+  try { builds.configurar({ clave: builds.claveDe(app.getPath('userData'), safeStorage) }); } catch (e) { traza('sin clave de aprobaciones: ' + e.message); }
   try { await servidor.iniciar(); } catch (e) { traza('NO arranco el servidor de herramientas: ' + e.message); }
   corridas.recuperar();
   if (!process.env.OG_SIN_BOT) setTimeout(iniciarBot, 1500);   // OG_SIN_BOT=1: probar og sin levantar el bot

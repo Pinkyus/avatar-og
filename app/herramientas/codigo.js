@@ -20,6 +20,7 @@ const SENSIBLE = [
   /(^|[\\/])\.git-credentials$/i, /(^|[\\/])config\.json$/i,
   /(^|[\\/])\.og[\\/]/i, /conexiones\.json$/i, /mcp-.*\.json$/i, /(^|[\\/])\.git[\\/]config$/i, /hosts\.yml$/i,
   /(^|[\\/])\.ssh[\\/]/i, /\.claude\.json$/i, /(^|[\\/])\.claude[\\/]/i,
+  /\.aprobacion\.json$/i, /aprobaciones\.clave/i,
 ];
 const BINARIO = /\.(png|jpe?g|gif|webp|ico|pdf|docx?|xlsx?|pptx?|zip|7z|rar|exe|dll|so|pyc|mp3|wav|mp4|woff2?|ttf|db|sqlite)$/i;
 // Windows abre ".env ", ".env." y ".env::$DATA" como .env: se compara el nombre
