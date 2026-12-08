@@ -24,6 +24,7 @@ const crypto = require('crypto');
 const { spawn } = require('child_process');
 const P = require('./proyectos');
 const C = require('./corridas');
+const { esSensible } = require('./codigo');
 
 const SPECS = path.join('docs', 'superpowers', 'specs');
 const PLANES = path.join('docs', 'superpowers', 'plans');
@@ -121,6 +122,9 @@ function documento(p, rel) {
   if (rel) {
     if (!P.dentroDe(p.ruta, rel)) return { problema: 'Ese documento esta fuera del proyecto.' };
     const abs = path.resolve(p.ruta, rel);
+    // Solo documentos Markdown, y nunca uno sensible (review_document lee su texto)
+    const relReal = path.relative(P.real(p.ruta), P.real(abs));
+    if (!/\.md$/i.test(relReal) || esSensible(relReal)) return { problema: 'Solo leo specs y planes en Markdown (.md), y nada con claves.' };
     return fs.existsSync(abs) ? { abs, rel: path.relative(p.ruta, abs) } : { problema: `No existe ${rel} en ${p.nombre}.` };
   }
   const s = specsDe(p.ruta)[0];

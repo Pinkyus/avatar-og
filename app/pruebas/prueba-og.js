@@ -191,6 +191,17 @@ fs.writeFileSync(path.join(PROY, '.env'), 'CLAVE=secreta\n');
     assert.ok(!r.ok && /no aprueba|todavia/.test(r.text), r.text);
     fs.rmSync(aprob);
   });
+  await prueba('review_document solo lee .md no sensibles', async () => {
+    srv.nuevoTurno('chat');
+    for (const p of ['demo.py', '.env', 'ENV~1', 'secret-notas.md']) {
+      const r = await h('review_document', { project: PROY, path: p });
+      assert.ok(!r.ok, p + ': ' + r.text);
+    }
+    fs.writeFileSync(path.join(PROY, 'notas.md'), '# Notas\n\n## Uno\nx\n');
+    assert.ok((await h('review_document', { project: PROY, path: 'notas.md' })).ok);
+    fs.rmSync(path.join(PROY, 'notas.md'));
+    srv.nuevaGeneracion('chat'); srv.nuevoTurno('chat');   // review_document contamino el turno
+  });
   await prueba('aprobacion valida (boton de Davis) pasa', async () => {
     comoDavis(rel);
     assert.strictEqual(builds.estadoDoc(path.join(PROY, rel)), 'aprobada');
