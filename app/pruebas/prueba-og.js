@@ -369,6 +369,20 @@ fs.writeFileSync(path.join(PROY, '.env'), 'CLAVE=secreta\n');
     assert.ok(r1.ok && !r2.ok && /Ya existe/.test(r2.text), r1.text + ' / ' + r2.text);
     fs.rmSync(path.join(D.PROYECTOS, nombre), { recursive: true, force: true });
   });
+  await prueba('spawn_run se PREPARA (tarjeta con cancelar): no lanza nada hasta ejecutarse', async () => {
+    srv.nuevoTurno('chat');
+    const antes = corridas.todas().length;
+    const r = await h('spawn_run', { project: PROY, prompt: 'arregla el typo', model: 'haiku' });
+    assert.ok(r.ok && /Preparada/.test(r.text), r.text);
+    assert.strictEqual(corridas.todas().length, antes, 'no lanzo nada al prepararse');
+    const [a] = srv.tomarPreparadas('chat');
+    assert.ok(a && a.herramienta === 'spawn_run' && /arregla el typo/.test(a.detalle) && typeof a.ejecutar === 'function');
+    // Cancelada: procesarPreparadas nunca llama ejecutar. Confirmada: recien ahi se lanza.
+    const fin = new Promise((res) => corridas.configurar({ buscarClaude: () => path.join(PROY, 'no-existe', 'claude.exe'), entornoLimpio: () => ({}), alTerminar: res, spawn: spawnReal }));
+    const texto = await a.ejecutar();
+    await fin;
+    assert.strictEqual(corridas.todas().length, antes + 1, texto);
+  });
   await prueba('create_project rechaza nombres con rutas', async () => {
     for (const n of ['..\\fuera', 'C:\\x', 'a/b', '.oculto', '']) assert.strictEqual(P.nombreSeguro(n), null, n);
   });

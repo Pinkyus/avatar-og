@@ -72,7 +72,8 @@ const HERRAMIENTAS = [
     description: 'Lanza una corrida: una sesion de Claude Code desatendida que trabaja sola en un proyecto y no puede ' +
       'hacerte preguntas. Para tareas chicas ("arregla el typo del pie de pagina"). Escribe el encargo COMPLETO, ' +
       'con las decisiones ya tomadas, porque si se detiene a preguntar no construye nada. Si Davis no dijo el ' +
-      'modelo, preguntale "¿Opus o Sonnet?" antes. Para algo grande o por fases usa start_build.',
+      'modelo, preguntale "¿Opus o Sonnet?" antes. Se lee en voz alta y hay unos segundos para cancelar antes de ' +
+      'que arranque. Para algo grande o por fases usa start_build.',
     inputSchema: obj({
       project: PROYECTO,
       prompt: str('El encargo completo.'),
