@@ -100,7 +100,9 @@ function crearServidor({ traza = () => {}, alUsar = () => {} } = {}) {
     try { r = await HANDLERS[tool](args || {}, { canal }); }
     catch (err) { traza(`herramienta ${tool} fallo: ${err.stack || err.message}`); return { ok: false, text: `Se me cayo ${tool}: ${err.message}` }; }
     r = r || { ok: false, text: 'Sin respuesta.' };
-    if (CONTAMINAN[tool]) api.marcar(canal, CONTAMINAN[tool]);
+    // La carpeta del critico es de Davis: leerla no frena (critico.js)
+    const contamina = CONTAMINAN[tool] && !(tool === 'read_file' && require('./critico').lecturaPropia(args || {}));
+    if (contamina) api.marcar(canal, CONTAMINAN[tool]);
     if (r.ok) (usadas[canal] = usadas[canal] || new Set()).add(tool);
     try { alUsar(canal, tool, Boolean(r.ok)); } catch {}
     if (r.preparar) {
@@ -108,7 +110,7 @@ function crearServidor({ traza = () => {}, alUsar = () => {} } = {}) {
     }
     let text = String(r.text || '');
     if (text.length > MAX_TEXTO) text = text.slice(0, MAX_TEXTO) + '\n(...recortado)';
-    if (CONTAMINAN[tool] && r.ok) text = ajeno(CONTAMINAN[tool], text);
+    if (contamina && r.ok) text = ajeno(CONTAMINAN[tool], text);
     return { ok: Boolean(r.ok), text, image: r.image };
   }
 
