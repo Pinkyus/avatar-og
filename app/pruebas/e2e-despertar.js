@@ -45,7 +45,7 @@ function lanzar(nombre, env, segundos) {
   const e = {
     ...process.env, OG_PERFIL: path.join(dir, 'perfil'), OG_DATOS: path.join(dir, 'datos'), OG_BOT: path.join(dir, 'bot'),
     OG_INICIO: path.join(dir, 'Inicio'), OG_MODELOS: MODELOS, OG_SIN_BOT: '1', OG_SIN_VIGILANTE: '1', OG_AJUSTES: path.join(dir, 'ajustes.json'), OG_TRAZA: traza, OG_CAPTURA: path.join(dir, 'cap'),
-    OG_PRUEBA_ESPERA: '1000', OG_CEREBRO_FALSO: '1', ...env,
+    OG_PRUEBA_ESPERA: '1000', OG_CEREBRO_FALSO: '1', OG_CLAUDE: path.join(dir, 'claude'), ...env,   // OG_CLAUDE: el tablero no lee las sesiones reales
   };
   delete e.ELECTRON_RUN_AS_NODE;
   return new Promise((resolve) => {

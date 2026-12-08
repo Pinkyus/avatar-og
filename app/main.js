@@ -954,6 +954,8 @@ app.whenReady().then(async () => {
   if (process.argv.includes('--tablero') || process.env.OG_TABLERO) abrirTablero();
   if (process.env.OG_PRUEBA_FLUJO) setTimeout(flujoDePrueba, 1500);
   if (process.env.OG_PRUEBA_HERRAMIENTAS) setTimeout(pruebaHerramientasDeVentana, 1500);
+  // OG_PRUEBA_DESPERTAR=<ms> (solo una og aislada): despierta como si el oido hubiera oido "Oye og", para ver el panel compacto
+  if (process.env.OG_PRUEBA_DESPERTAR && process.env.OG_PERFIL) setTimeout(() => despertar.alDespertar({}), Number(process.env.OG_PRUEBA_DESPERTAR) || 6000);
 });
 
 // OG_PRUEBA_HERRAMIENTAS=1: las herramientas que solo corren dentro de la app
