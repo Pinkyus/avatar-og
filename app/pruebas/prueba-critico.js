@@ -182,6 +182,11 @@ async function prueba(nombre, fn) {
       assert.strictEqual(C.lecturaPropia({ project: process.env.OG_CRITICO, path: 'bitacora.md' }), true);
     } finally { fs.unlinkSync(enlace); }
   });
+  await prueba('leer la carpeta del critico no la agrega a proyectos conocidos', async () => {
+    const conocidos = D.leerJSON(path.join(process.env.OG_DATOS, 'proyectos-conocidos.json'), []);
+    assert.ok(conocidos.some((x) => x.toLowerCase() === AJENO.toLowerCase()), 'el proyecto ajeno si se recuerda');
+    assert.ok(!conocidos.some((x) => x.toLowerCase().startsWith(process.env.OG_CRITICO.toLowerCase())), JSON.stringify(conocidos));
+  });
   await prueba('critic_log: no corre con el modo apagado', async () => {
     srv.nuevoTurno('chat');
     const r = await srv.ejecutar('critic_log', { entry: '## 2026-12-08 · prueba' }, 'chat');

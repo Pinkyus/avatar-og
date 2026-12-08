@@ -118,7 +118,7 @@ function resolver(referencia) {
   // Una ruta absoluta que existe se acepta tal cual, salvo carpetas que no son proyectos
   if (path.isAbsolute(ref) && fs.existsSync(ref) && fs.statSync(ref).isDirectory()) {
     if (carpetaPrivada(ref)) return { problema: 'Esa carpeta no es un proyecto: no la toco.' };
-    recordar(ref);
+    if (!require('./critico').dentroDeRaiz(ref)) recordar(ref);   // la carpeta del critico no es un proyecto del tablero
     return { proyecto: { nombre: path.basename(ref), ruta: path.resolve(ref) } };
   }
   const lista = listar().filter((p) => p.existe);
