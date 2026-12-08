@@ -240,7 +240,8 @@ function mensajeDeError(texto) {
  *   servidor: el servidor de herramientas (freno de contenido ajeno)
  *   alEstado: (e) => {}  'rotando' mientras renueva el contexto
  */
-function crearCerebro({ canal, estilo, log, traza = () => {}, espejo = true, modelo = () => 'sonnet', servidor = null, alEstado = () => {}, alUso = () => {} }) {
+function crearCerebro({ canal, estilo, log, traza = () => {}, espejo = true, modelo = () => 'sonnet', servidor = null, alEstado = () => {}, alUso = () => {},
+  buscar = buscarClaude, lanzar = spawn }) {   // buscar/lanzar: inyectables para las pruebas
   let sesion = crypto.randomUUID();
   let empezada = false;
   let proc = null;
@@ -275,7 +276,7 @@ function crearCerebro({ canal, estilo, log, traza = () => {}, espejo = true, mod
 
   function arrancar() {
     if (proc) return true;
-    const exe = buscarClaude(log);
+    const exe = buscar(log);
     if (!exe) return false;
     const mcp = configMcp();
     const prompt = path.join(D.DATOS, `prompt-${canal}.md`);
@@ -291,7 +292,7 @@ function crearCerebro({ canal, estilo, log, traza = () => {}, espejo = true, mod
     args.push(...(empezada ? ['--resume', sesion] : ['--session-id', sesion]));
     memoriaVista = mtime(MEMORIA);
     diarioVisto = tamDiario();
-    const p = spawn(exe, args, { cwd: D.CASA, env: entornoLimpio(), windowsHide: true });
+    const p = lanzar(exe, args, { cwd: D.CASA, env: entornoLimpio(), windowsHide: true });
     proc = p;
     try { require('./herramientas/sesiones').registrarPropio(p.pid); } catch {}
     traza(`cerebro ${canal}: claude arrancado (pid ${p.pid}, ${modeloVisto}, ${empezada ? 'retoma' : 'nueva'} sesion)`);
@@ -402,7 +403,10 @@ function crearCerebro({ canal, estilo, log, traza = () => {}, espejo = true, mod
       if (proc && mtime(MEMORIA) !== memoriaVista) cerrar('memoria cambio');
       if (proc && modelo() !== modeloVisto) cerrar('cambio de modelo');
       // el modo critico va en el prompt de sistema: se retoma la sesion con el prompt nuevo
-      if (proc && critico.activo() !== criticoVisto) cerrar('modo critico');
+      if (proc && critico.activo() !== criticoVisto) {
+        cerrar('modo critico');
+        if (!empezada) sesion = crypto.randomUUID();   // sin turno completo, la sesion vieja no se puede retomar ni reusar
+      }
       if (!arrancar()) {
         return resolve('No encuentro mi cerebro, el programa de Claude. Revisa que la app de Claude este instalada.');
       }
@@ -521,4 +525,4 @@ function esEmpezarDeCero(texto) {
   return /^(og )?(empezar|empieza|empecemos|partir|parte|partamos) de (cero|nuevo)$/.test(t) || t === 'empezar de cero og';
 }
 
-module.exports = { crearCerebro, promptSistema,crearCortador, esParar, esEmpezarDeCero, leerDiario, anotarDiario, novedadesDiario, espejoTelegram, buscarClaude, entornoLimpio, DIARIO, MARCA_AJENO };
+module.exports = { crearCerebro, promptSistema, crearCortador, esParar, esEmpezarDeCero, leerDiario, anotarDiario, novedadesDiario, espejoTelegram, buscarClaude, entornoLimpio, DIARIO, MARCA_AJENO };

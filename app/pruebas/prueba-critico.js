@@ -27,7 +27,8 @@ const D = require(path.join(APP, 'datos'));
 D.preparar();
 const C = require(path.join(APP, 'herramientas', 'critico'));
 const { crearServidor } = require(path.join(APP, 'herramientas', 'servidor'));
-const { promptSistema } = require(path.join(APP, 'cerebro'));
+const { promptSistema, crearCerebro } = require(path.join(APP, 'cerebro'));
+const { EventEmitter } = require('events');
 
 let ok = 0, mal = 0;
 async function prueba(nombre, fn) {
@@ -120,6 +121,33 @@ async function prueba(nombre, fn) {
       assert.ok(promptSistema('e', 'chat').includes('REGLA-NUEVA'));
     } finally { C.aplicar('desactiva la skill crítico'); fs.writeFileSync(skill, antes); C.configurar({ leer: () => null, guardar: () => {} }); }
   });
+  await prueba('cambiar el modo antes del primer turno completo arranca con otra --session-id', async () => {
+    // claude.exe falso: anota los argumentos y contesta error (la conversacion no empieza)
+    const lanzados = [];
+    const lanzar = (_exe, args) => {
+      const p = new EventEmitter();
+      p.pid = 0; p.exitCode = null;
+      p.stdout = new EventEmitter(); p.stdout.setEncoding = () => {};
+      p.stderr = new EventEmitter();
+      p.stdin = { on() {}, end() { p.exitCode = 0; }, write() {
+        setImmediate(() => p.stdout.emit('data', JSON.stringify({ type: 'result', subtype: 'error', is_error: true, result: 'falso' }) + '\n'));
+      } };
+      lanzados.push(args);
+      return p;
+    };
+    const cer = crearCerebro({ canal: 'prueba', estilo: '', log: '', espejo: false, buscar: () => 'claude-falso.exe', lanzar });
+    const id = (args) => args[args.indexOf('--session-id') + 1];
+    await cer.preguntar('hola');
+    C.aplicar('activa la skill crítico');
+    await cer.preguntar('mi plan');
+    C.aplicar('desactiva la skill crítico');
+    cer.cerrar();
+    assert.strictEqual(lanzados.length, 2, 'no reinicio con el cambio de modo');
+    assert.ok(lanzados.every((a) => a.includes('--session-id') && !a.includes('--resume')));
+    assert.notStrictEqual(id(lanzados[0]), id(lanzados[1]));
+    assert.ok(fs.readFileSync(path.join(process.env.OG_DATOS, 'prompt-prueba.md'), 'utf8').includes('REGLA-DE-PRUEBA'));
+  });
+
 
   console.log('\nSeguridad');
   const srv = crearServidor();
