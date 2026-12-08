@@ -400,8 +400,9 @@ fs.writeFileSync(path.join(PROY, '.env'), 'CLAVE=secreta\n');
   const red = require(path.join(APP, 'herramientas', 'red'));
   const net = require('net'), http = require('http');
   await prueba('IPs privadas y publicas', async () => {
-    for (const ip of ['127.0.0.1', '127.8.9.1', '10.1.2.3', '172.16.0.1', '172.31.255.255', '192.168.1.1', '169.254.169.254', '0.0.0.0', '::1', 'fc00::1', 'fd12::1', '::ffff:127.0.0.1', '::ffff:7f00:1']) assert.ok(red.ipPrivada(ip), ip);
-    for (const ip of ['93.184.216.34', '172.32.0.1', '8.8.8.8', '2606:4700::1']) assert.ok(!red.ipPrivada(ip), ip);
+    for (const ip of ['127.0.0.1', '127.8.9.1', '10.1.2.3', '172.16.0.1', '172.31.255.255', '192.168.1.1', '169.254.169.254', '0.0.0.0', '::1', 'fc00::1', 'fd12::1', '::ffff:127.0.0.1', '::ffff:7f00:1',
+      '198.18.0.1', '198.19.255.255', '192.0.0.8', 'fec0::1', '::7f00:1', '::10.0.0.1', '64:ff9b::7f00:1', '64:ff9b::192.168.1.1', '2002:c0a8:101::1', '2002:7f00:1::']) assert.ok(red.ipPrivada(ip), ip);
+    for (const ip of ['93.184.216.34', '172.32.0.1', '8.8.8.8', '2606:4700::1', '64:ff9b::808:808', '2002:808:808::1', '198.20.0.1']) assert.ok(!red.ipPrivada(ip), ip);
   });
   const FALSO = { 'publico.test': ['93.184.216.34'], 'interno.test': ['10.0.0.5'], 'mixto.test': ['93.184.216.34', '127.0.0.1'] };
   const resolverFalso = async (host) => { if (!FALSO[host]) throw new Error('no existe'); return FALSO[host]; };
@@ -427,6 +428,8 @@ fs.writeFileSync(path.join(PROY, '.env'), 'CLAVE=secreta\n');
       (r) => { r.resume(); res({ code: r.statusCode, loc: r.headers.location }); }).on('error', () => res({ code: 'error' })));
     try {
       for (const d of ['127.0.0.1:443', '[::1]:443', 'localhost:443', 'interno.test:443', 'mixto.test:443', '169.254.169.254:80', '192.168.1.1:443']) assert.ok(/403/.test(await tunel(d)), d);
+      for (const d of ['publico.test:22', 'publico.test:8443', 'publico.test:0', 'publico.test:99999']) assert.ok(/403/.test(await tunel(d)), d);
+      assert.strictEqual((await pedir('http://publico.test:8080/')).code, 403, 'GET a otro puerto');
       assert.ok(/200/.test(await tunel('rebind.test:443')), 'primera resolucion: publica');
       assert.ok(/403/.test(await tunel('rebind.test:443')), 'segunda resolucion (rebind): privada');
       assert.strictEqual((await pedir('http://interno.test/admin')).code, 403);
