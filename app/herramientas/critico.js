@@ -79,13 +79,25 @@ function seccionPrompt() {
 // critic_log: agrega la retro a la bitacora del critico. Es de Davis, asi que
 // se PREPARA (se anuncia con tarjeta y unos segundos para cancelar) y frena
 // como toda herramienta que actua. No es memoria de og (no entra al prompt).
+// La entrada tiene la forma de la skill: no puede abrir otra entrada ni otra seccion.
+const MAX_ENTRADA = 1500;
+function validarEntrada(entrada) {
+  if (!/^## \d{4}-\d{2}-\d{2} · \S/.test(entrada)) return 'La entrada tiene que empezar con "## AAAA-MM-DD · tema".';
+  if (entrada.length > MAX_ENTRADA) return `La entrada pasa de ${MAX_ENTRADA} caracteres: acortala.`;
+  if (entrada.split(/\r?\n/).slice(1).some((l) => /^\s*#/.test(l))) return 'Solo la primera linea puede empezar con #.';
+  return null;
+}
+
 function critic_log(args) {
   if (!encendido) return { ok: false, text: 'El modo critico no esta activado: la bitacora del critico no se toca.' };
   const entrada = String(args.entry || '').trim();
-  if (!entrada) return { ok: false, text: '¿Que entrada?' };
+  const problema = validarEntrada(entrada);
+  if (problema) return { ok: false, text: problema };
   return {
     ok: true,
     preparar: {
+      // mas largo, mas tiempo para leerlo antes de que salga: 6 s + 1 s cada 300 caracteres
+      ms: 6000 + 1000 * Math.floor(entrada.length / 300),
       tipo: 'bitacora', titulo: 'Retro en la bitacora del critico', detalle: entrada,
       leer: 'Guardo la retro en la bitacora del critico.',
       ejecutar: async () => { fs.appendFileSync(BITACORA, '\n' + entrada + '\n', 'utf8'); return 'Guarde la retro en la bitacora del critico.'; },

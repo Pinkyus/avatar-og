@@ -269,7 +269,7 @@ async function procesarPreparadas(canal) {
     let cancelada = false;
     const fin = new Promise((resolve) => pendientes.set(id, { cancelar: () => { cancelada = true; resolve(); } }));
     // La lectura: en la llamada se dice; siempre se muestra la tarjeta con cuenta regresiva
-    let espera = VENTANA_CANCELAR_MS;
+    let espera = a.ms || VENTANA_CANCELAR_MS;
     if (llamada.activa) {
       const audio = await llamada.sintetizarAviso(a.leer);
       if (audio) { enviar({ tipo: 'decir', audio }); espera += Math.round(audio.length / 6); }   // ~48 kbps: bytes/6 = ms

@@ -122,6 +122,25 @@ async function prueba(nombre, fn) {
     assert.ok(a && a.leer && a.titulo, 'sin anuncio');
     await a.ejecutar();
     assert.ok(fs.readFileSync(bit, 'utf8').includes('- Lentes usadas: pre-mortem'));
+    assert.strictEqual(a.ms, 6000);
+  });
+  await prueba('critic_log: rechaza entradas que no son una retro', async () => {
+    const malas = ['sin encabezado', '# 2026-12-08 · titulo', '## ayer · tema',
+      '## 2026-12-08 · tema\n- bien\n## 2026-12-09 · entrada falsa', '## 2026-12-08 · tema\n# Seccion nueva',
+      '## 2026-12-08 · tema\n' + 'x'.repeat(1500)];
+    for (const e of malas) {
+      srv.nuevoTurno('chat');
+      const r = await srv.ejecutar('critic_log', { entry: e }, 'chat');
+      assert.strictEqual(r.ok, false, e.slice(0, 40));
+      assert.strictEqual(srv.tomarPreparadas('chat').length, 0);
+    }
+  });
+  await prueba('critic_log: la ventana para cancelar crece con el largo', async () => {
+    srv.nuevoTurno('chat');
+    const e = '## 2026-12-08 · tema\n' + '- ' + 'y'.repeat(1000);
+    assert.ok((await srv.ejecutar('critic_log', { entry: e }, 'chat')).ok);
+    const [a] = srv.tomarPreparadas('chat');
+    assert.strictEqual(a.ms, 6000 + 1000 * Math.floor(e.length / 300));
     C.aplicar('desactiva la skill crítico');
   });
 
