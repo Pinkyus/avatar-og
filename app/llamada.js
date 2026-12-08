@@ -8,6 +8,7 @@ const path = require('path');
 const cerebroReal = require('./cerebro');
 const { crearCortador, esEmpezarDeCero } = cerebroReal;
 const { procesoVivo } = require('./proceso-vivo');
+const critico = require('./herramientas/critico');
 
 // Lo propio de este canal; el resto del system prompt lo arma cerebro.js
 const ESTILO = [
@@ -135,6 +136,15 @@ function crearLlamada({ tmp, log, traza, aviso, modelo, servidor, alEstado, alUs
     const vigente = () => activa && mia === vuelta;
     if (texto.replace(/[^\p{L}]/gu, '').length < 2) { aviso({ estado: 'escuchando', texto: 'Te escucho' }); return ''; }
     aviso({ estado: 'pensando', texto: '"' + texto + '"', dijiste: texto });
+
+    // "activa/desactiva la skill critico": con lo que Davis dijo, sin juntarlo con nada
+    const c = critico.aplicar(texto);
+    if (c && !c.resto) {
+      const audio = await sintetizar(c.respuesta);
+      if (audio && vigente()) { aviso({ estado: 'hablando', texto: c.respuesta }); decir(audio); }
+      return c.respuesta;
+    }
+    if (c) texto = c.resto;
 
     // "empezar de cero": descarta todo lo leido, sin preguntarle a Claude
     if (esEmpezarDeCero(texto)) {

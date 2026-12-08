@@ -29,6 +29,8 @@ const D = require('./datos');
 D.preparar();
 const { crearLlamada } = require('./llamada');
 const { crearCerebro, esParar, esEmpezarDeCero, leerDiario, buscarClaude, entornoLimpio, DIARIO } = require('./cerebro');
+const critico = require('./herramientas/critico');
+critico.alCambiar((activo) => enviar({ tipo: 'critico', activo }));   // el chip "critico" del chat
 const { crearServidor } = require('./herramientas/servidor');
 const sesiones = require('./herramientas/sesiones');
 const corridas = require('./herramientas/corridas');
@@ -346,6 +348,10 @@ ipcMain.handle('chat-preguntar', async (_e, texto) => {
     cerebroChat.calentar();
     return 'Listo, empece de cero: no tengo nada leido.';
   }
+  // "activa/desactiva la skill critico": solo con lo que Davis escribio, antes de juntarlo con nada
+  const c = critico.aplicar(texto);
+  if (c && !c.resto) return c.respuesta;
+  if (c) texto = c.resto;
   const r = await cerebroChat.preguntar(texto, (pedazo) => enviar({ tipo: 'chat-pedazo', texto: pedazo }));
   if (r !== null) procesarPreparadas('chat');
   return r;
