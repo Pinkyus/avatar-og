@@ -359,6 +359,48 @@ fs.writeFileSync(path.join(PROY, '.env'), 'CLAVE=secreta\n');
     assert.ok(!r.ok && /ya estan marcadas/.test(r.text) && argv === null, r.text);
   });
 
+  console.log('\nRed de las paginas (resolver falso, sin red real)');
+  const red = require(path.join(APP, 'herramientas', 'red'));
+  const net = require('net'), http = require('http');
+  await prueba('IPs privadas y publicas', async () => {
+    for (const ip of ['127.0.0.1', '127.8.9.1', '10.1.2.3', '172.16.0.1', '172.31.255.255', '192.168.1.1', '169.254.169.254', '0.0.0.0', '::1', 'fc00::1', 'fd12::1', '::ffff:127.0.0.1', '::ffff:7f00:1']) assert.ok(red.ipPrivada(ip), ip);
+    for (const ip of ['93.184.216.34', '172.32.0.1', '8.8.8.8', '2606:4700::1']) assert.ok(!red.ipPrivada(ip), ip);
+  });
+  const FALSO = { 'publico.test': ['93.184.216.34'], 'interno.test': ['10.0.0.5'], 'mixto.test': ['93.184.216.34', '127.0.0.1'] };
+  const resolverFalso = async (host) => { if (!FALSO[host]) throw new Error('no existe'); return FALSO[host]; };
+  await prueba('destinoPublico: localhost, literales y nombres que resuelven a privadas', async () => {
+    for (const host of ['localhost', 'app.localhost', '127.0.0.1', '[::1]', 'interno.test', 'mixto.test', 'nadie.test']) assert.strictEqual(await red.destinoPublico(host, resolverFalso), null, host);
+    assert.strictEqual(await red.destinoPublico('publico.test', resolverFalso), '93.184.216.34');
+  });
+  await prueba('proxy: niega privadas, conecta a la IP revisada (DNS rebinding) y revisa cada redireccion', async () => {
+    // "Internet" de mentira, local: 443 es un eco, 80 redirige a localhost. conectar anota adonde se pidio ir.
+    const eco = net.createServer((s) => s.pipe(s));
+    const web = http.createServer((_q, r) => { r.writeHead(302, { Location: 'http://127.0.0.1:8080/admin' }); r.end(); });
+    await new Promise((r) => eco.listen(0, '127.0.0.1', r)); await new Promise((r) => web.listen(0, '127.0.0.1', r));
+    const pedidas = [];
+    let n = 0;
+    const rebind = async (host) => host === 'rebind.test' ? (n++ === 0 ? ['93.184.216.34'] : ['127.0.0.1']) : resolverFalso(host);
+    const px = red.crearProxy({ resolver: rebind, conectar: (puerto, ip) => { pedidas.push(`${ip}:${puerto}`); return net.connect((puerto === 80 ? web : eco).address().port, '127.0.0.1'); } });
+    const puerto = await px.iniciar();
+    const tunel = (dest) => new Promise((res) => {
+      const s = net.connect(puerto, '127.0.0.1', () => s.write(`CONNECT ${dest} HTTP/1.1\r\nHost: ${dest}\r\n\r\n`));
+      let b = ''; s.on('data', (d) => { b += d; if (b.includes('\r\n\r\n')) { s.destroy(); res(b.split('\r\n')[0]); } }); s.on('error', () => res('error'));
+    });
+    const pedir = (url) => new Promise((res) => http.get({ host: '127.0.0.1', port: puerto, path: url, headers: { host: new URL(url).host } },
+      (r) => { r.resume(); res({ code: r.statusCode, loc: r.headers.location }); }).on('error', () => res({ code: 'error' })));
+    try {
+      for (const d of ['127.0.0.1:443', '[::1]:443', 'localhost:443', 'interno.test:443', 'mixto.test:443', '169.254.169.254:80', '192.168.1.1:443']) assert.ok(/403/.test(await tunel(d)), d);
+      assert.ok(/200/.test(await tunel('rebind.test:443')), 'primera resolucion: publica');
+      assert.ok(/403/.test(await tunel('rebind.test:443')), 'segunda resolucion (rebind): privada');
+      assert.strictEqual((await pedir('http://interno.test/admin')).code, 403);
+      assert.strictEqual((await pedir('http://127.0.0.1:8080/')).code, 403);
+      const r = await pedir('http://publico.test/');
+      assert.strictEqual(r.code, 302);
+      assert.strictEqual((await pedir(r.loc)).code, 403, 'la redireccion a localhost se niega');
+      assert.deepStrictEqual(pedidas, ['93.184.216.34:443', '93.184.216.34:80'], 'solo conecto a la IP revisada');
+    } finally { px.cerrar(); eco.close(); web.close(); }
+  });
+
   console.log('\nProyectos y corridas');
   await prueba('create_project nunca reutiliza una carpeta', async () => {
     assert.ok(!D.PROYECTOS.startsWith(path.join(os.homedir(), 'og-proyectos')), 'la prueba no debe usar og-proyectos real');
