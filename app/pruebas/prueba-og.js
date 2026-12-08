@@ -231,6 +231,19 @@ fs.writeFileSync(path.join(PROY, '.env'), 'CLAVE=secreta\n');
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'og-clave-'));
     const k1 = builds.claveDe(dir), k2 = builds.claveDe(dir);
     assert.ok(k1.length === 32 && k1.equals(k2), 'la clave se guarda y se relee igual');
+    // Clave corta o ilegible: no se regenera en silencio (avisa y guarda la vieja aparte)
+    fs.writeFileSync(path.join(dir, 'aprobaciones.clave'), 'abcd');
+    const avisos = [];
+    const k3 = builds.claveDe(dir, null, (t) => avisos.push(t));
+    assert.ok(k3.length === 32 && !k3.equals(k1));
+    assert.ok(avisos.some((t) => /aprobarlas de nuevo/.test(t)) && avisos.some((t) => /safeStorage/.test(t)), avisos.join(' | '));
+    assert.ok(fs.readdirSync(dir).some((f) => f.startsWith('aprobaciones.clave.ilegible-')));
+    // safeStorage que no descifra (otro usuario, otra maquina): igual, con aviso
+    const roto = { isEncryptionAvailable: () => true, encryptString: (s) => Buffer.from(s), decryptString: () => { throw new Error('DPAPI'); } };
+    builds.claveDe(dir, roto);
+    const avisos2 = [];
+    builds.claveDe(dir, roto, (t) => avisos2.push(t));
+    assert.ok(avisos2.length === 1 && /aprobarlas de nuevo/.test(avisos2[0]), avisos2.join(' | '));
     srv.nuevaGeneracion('chat'); srv.nuevoTurno('chat');   // read_file contamino el turno
   });
   await prueba('cambiar la spec la deja reemplazada', async () => {

@@ -938,7 +938,10 @@ app.whenReady().then(async () => {
   session.defaultSession.setPermissionCheckHandler((_wc, permiso) => permiso === 'media');
   traza('inicio (og/JARVIS), datos en ' + D.DATOS);
   // La clave que firma las aprobaciones: en el perfil de Electron, fuera del alcance del cerebro
-  try { builds.configurar({ clave: builds.claveDe(app.getPath('userData'), safeStorage) }); } catch (e) { traza('sin clave de aprobaciones: ' + e.message); }
+  const avisosClave = [];
+  try { builds.configurar({ clave: builds.claveDe(app.getPath('userData'), safeStorage, (t) => { traza('clave de aprobaciones: ' + t); avisosClave.push(t); }) }); }
+  catch (e) { traza('sin clave de aprobaciones: ' + e.message); avisosClave.push('No pude preparar la clave de las aprobaciones: por ahora no se pueden aprobar specs.'); }
+  setTimeout(() => avisosClave.forEach((t) => avisar(t, 'urgente')), 3000);   // cuando la ventana ya esta
   try { await servidor.iniciar(); } catch (e) { traza('NO arranco el servidor de herramientas: ' + e.message); }
   corridas.recuperar();
   if (!process.env.OG_SIN_BOT) setTimeout(iniciarBot, 1500);   // OG_SIN_BOT=1: probar og sin levantar el bot

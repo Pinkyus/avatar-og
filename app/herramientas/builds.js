@@ -80,18 +80,30 @@ function aprobar(ruta, rel, shaVisto) {
   fs.writeFileSync(archivoAprob(abs), JSON.stringify({ sha256: huella, firma: firma(abs, huella), aprobada: new Date().toISOString(), por: 'Davis' }, null, 2));
   return abs;
 }
-// La clave vive en el perfil de Electron (userData), nunca en el proyecto ni en ~/.og.
-// Con safeStorage (DPAPI) se guarda cifrada; si no hay, en claro (se nota en el nombre).
-function claveDe(dir, safeStorage) {
+// La clave vive en el perfil de Electron (userData), nunca en el proyecto ni en ~/.og,
+// y las herramientas de og (read_file, draft_spec...) no llegan ahi. Con safeStorage
+// (DPAPI) se guarda cifrada; si no hay, en claro (se nota en el nombre).
+// LIMITE, sin exagerar: un proceso que corre como Davis puede leer el perfil y pedirle
+// a DPAPI que la descifre. Una corrida (--dangerously-skip-permissions) es ese proceso:
+// la firma frena JSONs escritos a ciegas, no a codigo que se proponga robar la clave.
+// avisar(texto): para lo que Davis tiene que saber (se dice en la ventana).
+function claveDe(dir, safeStorage, avisar = () => {}) {
   const cifrada = Boolean(safeStorage && safeStorage.isEncryptionAvailable());
+  if (!cifrada) avisar('No hay cifrado del sistema (safeStorage): la clave de las aprobaciones queda sin cifrar en el perfil de og.');
   const f = path.join(dir, cifrada ? 'aprobaciones.clave.dpapi' : 'aprobaciones.clave');
-  try {
-    const b = fs.readFileSync(f);
-    return Buffer.from(cifrada ? safeStorage.decryptString(b) : b.toString('utf8'), 'hex');
-  } catch {}
+  let b = null;
+  try { b = fs.readFileSync(f); } catch (e) { if (e.code !== 'ENOENT') throw e; }
+  if (b) {
+    let k = null;
+    try { k = Buffer.from(cifrada ? safeStorage.decryptString(b) : b.toString('utf8'), 'hex'); } catch {}
+    if (k && k.length === 32) return k;
+    // No se regenera en silencio: la vieja se guarda aparte y Davis sabe que tiene que re-aprobar
+    fs.renameSync(f, f + '.ilegible-' + Date.now());
+    avisar('No pude leer la clave de las aprobaciones, asi que hice una nueva: las specs aprobadas antes hay que aprobarlas de nuevo con el boton.');
+  }
   const hex = crypto.randomBytes(32).toString('hex');
   fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(f, cifrada ? safeStorage.encryptString(hex) : hex, { mode: 0o600 });
+  fs.writeFileSync(f, cifrada ? safeStorage.encryptString(hex) : hex, { mode: 0o600, flag: 'wx' });
   return Buffer.from(hex, 'hex');
 }
 
