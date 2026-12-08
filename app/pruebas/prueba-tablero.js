@@ -10,7 +10,7 @@ const assert = require('assert');
 const html = fs.readFileSync(path.join(__dirname, '..', 'tablero.html'), 'utf8');
 const m = html.match(/\/\/ <puras>[^\n]*\n([\s\S]*?)\/\/ <\/puras>/);
 assert.ok(m, 'tablero.html no tiene el bloque <puras>');
-const { estaAbajo, huella, claves } = new Function(m[1] + '; return { estaAbajo, huella, claves };')();
+const { estaAbajo, huella, claves, atencion, agrupar, resultadoDe, misma } = new Function(m[1] + '; return { estaAbajo, huella, claves, atencion, agrupar, resultadoDe, misma };')();
 
 let ok = 0, mal = 0;
 function prueba(nombre, fn) {
@@ -46,6 +46,55 @@ prueba('claves: aparece un bloque Error y Encargo/Eventos conservan su clave', (
   for (const k of antes) assert.ok(despues.includes(k), k);
 });
 prueba('claves repetidas se numeran (no se pisan)', () => assert.deepStrictEqual(claves(['bloque', 'bloque', 'x']), ['bloque', 'bloque#2', 'x']));
+
+console.log('\nInicio: franja de atencion y proyectos');
+const AHORA = Date.parse('2026-12-08T12:00:00Z');
+const iso = (horas) => new Date(AHORA - horas * 3600000).toISOString();
+const corr = (id, estado, ruta, horas = 1, extra = {}) => ({ id, estado, ruta, proyecto: ruta.split('\\').pop(), tipo: 'corrida', creada: iso(horas + 1), terminada: iso(horas), ...extra });
+const base = () => ({
+  proyectos: [{ nombre: 'taller', ruta: 'C:\\p\\taller', sesiones: 1, necesitan: 1 }, { nombre: 'huerto', ruta: 'C:\\p\\huerto', sesiones: 0, necesitan: 0 }, { nombre: 'quieto', ruta: 'C:\\p\\quieto', sesiones: 0, necesitan: 0 }],
+  corridas: [corr('a', 'corriendo', 'C:\\p\\taller'), corr('b', 'terminada', 'C:\\p\\huerto'), corr('c', 'fallo', 'C:/p/taller/'), corr('d', 'corriendo', 'C:\\tmp\\x'),
+    corr('e', 'terminada', 'C:\\p\\taller', 100), corr('f', 'cancelada', 'C:\\p\\huerto')],
+  sesiones: [{ sesion: 's1', estado: 'necesita_a_davis', razon: 'permission', nombreVoz: 'el horno' }, { sesion: 's2', estado: 'trabajando', nombreVoz: 'otra' }],
+  specs: [{ ruta: 'C:\\p\\huerto', rel: 'docs\\a.md', proyecto: 'huerto', estado: 'pendiente' }, { ruta: 'C:\\p\\huerto', rel: 'docs\\b.md', proyecto: 'huerto', estado: 'aprobada' }],
+});
+prueba('misma ruta con / o \\, mayusculas y barra final', () => { assert.ok(misma('C:/P/Taller/', 'c:\\p\\taller')); assert.ok(!misma('C:\\p\\taller2', 'C:\\p\\taller')); });
+prueba('franja: fallo, permiso, terminada sin revisar y spec sin aprobar; lo urgente primero', () => {
+  const a = atencion(base(), [], AHORA);
+  assert.deepStrictEqual(a.map((x) => x.tipo + ':' + x.id), ['corrida:c', 'sesion:s1', 'corrida:b', 'spec:C:\\p\\huerto|docs\\a.md']);
+  assert.ok(a[1].texto.startsWith('permiso pendiente'), a[1].texto);
+  assert.ok(a[2].texto.startsWith('termino, sin revisar'), a[2].texto);
+});
+prueba('franja: lo revisado, lo cancelado y lo de hace mas de 3 dias no pide atencion', () => {
+  const a = atencion(base(), ['b', 'c'], AHORA);
+  assert.deepStrictEqual(a.map((x) => x.id), ['s1', 'C:\\p\\huerto|docs\\a.md']);
+});
+prueba('franja vacia: todo en orden', () => assert.deepStrictEqual(atencion({ corridas: [], sesiones: [], specs: [] }, [], AHORA), []));
+prueba('proyectos: cada corrida a la vista dentro de su proyecto; las sin proyecto, sueltas', () => {
+  const g = agrupar(base(), [], AHORA);
+  const t = Object.fromEntries(g.tarjetas.map((x) => [x.p.nombre, x.corridas.map((c) => c.id)]));
+  assert.deepStrictEqual(t, { taller: ['a', 'c'], huerto: ['b'] });
+  assert.deepStrictEqual(g.sueltas.map((c) => c.id), ['d']);
+  assert.deepStrictEqual(g.otros.map((p) => p.nombre), ['quieto']);
+  assert.deepStrictEqual(g.historial.map((c) => c.id), ['e', 'f']);
+});
+prueba('estado de la tarjeta: te necesita > trabajando > sin aprobar > terminada', () => {
+  const e = Object.fromEntries(agrupar(base(), [], AHORA).tarjetas.map((x) => [x.p.nombre, x.estado]));
+  assert.deepStrictEqual(e, { taller: 'necesita_a_davis', huerto: 'pendiente' });
+  const d = base(); d.proyectos[0].necesitan = 0; d.specs = [];
+  const e2 = Object.fromEntries(agrupar(d, ['c'], AHORA).tarjetas.map((x) => [x.p.nombre, x.estado]));
+  assert.deepStrictEqual(e2, { taller: 'trabajando', huerto: 'terminada' });
+});
+prueba('revisada: sale de la tarjeta y va al historial', () => {
+  const g = agrupar(base(), ['b'], AHORA);
+  assert.ok(!g.tarjetas.some((x) => x.corridas.some((c) => c.id === 'b')));
+  assert.ok(g.historial.some((c) => c.id === 'b'));
+});
+prueba('resultado: el error, si no lo ultimo que dijo al terminar', () => {
+  assert.strictEqual(resultadoDe({ estado: 'fallo', error: 'se cayo' }, [{ t: 'fin', v: 'listo' }]), 'se cayo');
+  assert.strictEqual(resultadoDe({ estado: 'terminada' }, [{ t: 'fin', v: 'uno' }, { t: 'texto', v: 'x' }, { t: 'fin', v: 'PR #3 abierto' }]), 'PR #3 abierto');
+  assert.ok(/trabajando/.test(resultadoDe({ estado: 'corriendo' }, [])));
+});
 
 console.log(`\n${ok} ok, ${mal} mal`);
 process.exit(mal ? 1 : 0);

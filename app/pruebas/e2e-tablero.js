@@ -1,32 +1,58 @@
 // Prueba de punta a punta del tablero con una og AISLADA (otro perfil, otros
-// datos, sin bot, sin microfono, sin Claude): una corrida falsa con muchos
-// eventos que siguen llegando y datos que cambian mientras se lee. Comprueba
-// que el scroll no se mueve solo y que los eventos bajan solos si ya estabas abajo.
+// datos, sin bot, sin microfono, sin Claude) y datos FICTICIOS (el repo es
+// publico): proyectos de mentira, una sesion que pide permiso, una spec sin
+// aprobar y corridas falsas, una con muchos eventos que siguen llegando.
+// Comprueba la pantalla de inicio (franja de atencion, proyectos con sus
+// corridas, sueltas, historial), que el scroll del detalle no se mueve solo y
+// que los eventos bajan solos si ya estabas abajo.
 //
 //   ELECTRON_RUN_AS_NODE=1 electron.exe pruebas\e2e-tablero.js
+//   (OG_E2E_TAMANO=900x760 para otro tamano de ventana)
 // El tablero vive en un iframe del panel (og.html): cada paso corre dentro del
 // iframe y el veredicto va al titulo de og.html (= titulo de la ventana).
-// Deja las capturas del panel en la carpeta que imprime (og-2.png ... -5).
+// Deja las capturas del panel en la carpeta que imprime (og-1.png, og-2.png ...).
 'use strict';
 const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { spawn, spawnSync } = require('child_process');
+const { spawn, spawnSync, execFile } = require('child_process');
 
 const APP = path.join(__dirname, '..');
 const BASE = fs.mkdtempSync(path.join(os.tmpdir(), 'og-e2e-tablero-'));
 const dir = (d) => { const r = path.join(BASE, d); fs.mkdirSync(r, { recursive: true }); return r; };
-const CAP = dir('cap'), DATOS = dir('datos'), BOT = dir('bot');
+const CAP = dir('cap'), DATOS = dir('datos'), BOT = dir('bot'), PROYS = dir('proyectos'), CLAUDE = dir('claude');
+const TALLER = dir('proyectos/taller-demo'), HUERTO = dir('proyectos/huerto-demo'); dir('proyectos/bitacora-demo');
 const ID = '20261207-000000-e2e';
 const CORR = path.join(DATOS, 'corridas', ID);
 fs.mkdirSync(CORR, { recursive: true });
 
-let tokens = 1000, final = 'terminada';
+// Otras corridas: una terminada sin revisar, una suelta (fuera de todo proyecto) y una vieja (historial)
+const otra = (id, datos) => { fs.mkdirSync(path.join(DATOS, 'corridas', id), { recursive: true });
+  fs.writeFileSync(path.join(DATOS, 'corridas', id, 'estado.json'), JSON.stringify({ id, tipo: 'corrida', modelo: 'haiku', tokens: { entrada: 900, salida: 40 }, ...datos })); };
+const hace = (min) => new Date(Date.now() - min * 60000).toISOString();
+otra('20261207-000001-huerto', { proyecto: 'huerto-demo', ruta: HUERTO, estado: 'terminada', prompt: 'Medir la humedad de las macetas', creada: hace(90), terminada: hace(60) });
+otra('20261201-000002-vieja', { proyecto: 'taller-demo', ruta: TALLER, estado: 'terminada', prompt: 'Ordenar las herramientas', creada: hace(9000), terminada: hace(8990) });
+const suelta = () => otra('20261207-000003-suelta', { proyecto: 'notas-sueltas', ruta: dir('notas-sueltas'), estado: 'corriendo', prompt: 'Resumir las notas de la semana', creada: hace(5) });
+suelta();
+// Una spec sin aprobar en huerto-demo
+const SPECS = path.join(HUERTO, 'docs', 'superpowers', 'specs');
+fs.mkdirSync(SPECS, { recursive: true });
+fs.writeFileSync(path.join(SPECS, '2026-12-07-riego.md'), '# Riego automatico\n\n## 1. Sensor\nUn sensor por maceta.\n\n## 2. Valvula\nAbre cuando falta agua.\n');
+// Una sesion de Claude Code (ficticia) que pide permiso: el pid es el de esta prueba, que sigue vivo
+const SES = 'ses-demo-1';
+fs.mkdirSync(path.join(CLAUDE, 'sessions'), { recursive: true });
+fs.writeFileSync(path.join(CLAUDE, 'sessions', process.pid + '.json'), JSON.stringify({ pid: process.pid, sessionId: SES, cwd: TALLER, status: 'waiting', waitingFor: 'permission',
+  name: 'Arreglar el horno', entrypoint: 'claude-desktop', startedAt: Date.now() - 300000, statusUpdatedAt: Date.now() - 60000 }));
+const TRANS = path.join(CLAUDE, 'projects', TALLER.replace(/[^a-zA-Z0-9]/g, '-'));
+fs.mkdirSync(TRANS, { recursive: true });
+fs.writeFileSync(path.join(TRANS, SES + '.jsonl'), JSON.stringify({ type: 'user', cwd: TALLER, timestamp: hace(4), message: { role: 'user', content: 'Revisa el termostato del horno' } }) + '\n');
+
+let tokens = 1000, final = 'corriendo';
 const estado = () => fs.writeFileSync(path.join(CORR, 'estado.json'), JSON.stringify({
-  id: ID, tipo: 'corrida', proyecto: 'e2e', ruta: BASE, estado: final, modelo: 'sonnet', error: final === 'fallo' ? 'se cayo a mitad (prueba)' : undefined,
+  id: ID, tipo: 'corrida', proyecto: 'taller-demo', ruta: TALLER, estado: final, modelo: 'sonnet', error: final === 'fallo' ? 'se cayo a mitad (prueba)' : undefined,
   prompt: Array.from({ length: 80 }, (_, i) => `Linea ${i + 1} del encargo`).join('\n'),
-  creada: new Date(Date.now() - 600000).toISOString(), terminada: new Date().toISOString(),
+  creada: new Date(Date.now() - 600000).toISOString(), terminada: final === 'fallo' ? new Date().toISOString() : undefined,
   tokens: { entrada: tokens, salida: 10 },
 }));
 let n = 0;
@@ -43,6 +69,9 @@ memoria();
 // En la pagina: estaAbajo existe en tablero.html; el veredicto va al titulo y a una banda visible
 const PRE = `const d = (ms) => new Promise((r) => setTimeout(r, ms));
 const bl = (v) => [...document.querySelectorAll('#' + v + '-det .bloque')];
+const franja = () => parent.document.getElementById('atencion').textContent;
+const nombres = () => [...document.querySelectorAll('#inicio .tarjeta .cab b')].map((b) => b.textContent);
+const tarjeta = (n) => [...document.querySelectorAll('#inicio .tarjeta')].find((t) => t.querySelector('.cab b').textContent === n);
 const medio = (e) => { e.scrollTop = (e.scrollHeight - e.clientHeight) / 2; return e.scrollTop; };
 const veredicto = (paso, ok, r) => { let b = document.getElementById('e2e'); if (!b) { b = document.createElement('div'); b.id = 'e2e';
   b.style.cssText = 'position:fixed;left:10px;bottom:10px;z-index:9;background:#000;color:#fff;padding:8px;font:13px Consolas;border:2px solid ' + (ok ? '#7bd389' : '#f06e5e'); document.body.append(b); }
@@ -50,19 +79,29 @@ const veredicto = (paso, ok, r) => { let b = document.getElementById('e2e'); if 
 // Los veredictos se acumulan en el titulo: ninguno se pierde entre dos lecturas
 const marca = (t) => { (window.__vs = window.__vs || []).push(t); const D = parent.document; D.title = D.title.split(' || ')[0] + ' || ' + window.__vs.join(' ;; '); };`;
 const PASOS = [
-  // 1) encargo y eventos a la mitad; pasan ~3 refrescos con datos y eventos nuevos
+  // 0) inicio: franja con lo que pide atencion; proyectos con sus corridas; sueltas; historial
   `(async () => { ${PRE}
-    let [enc, ev] = bl('corridas').slice(-2); const a = [medio(enc), medio(ev), ev.children.length];
+    await d(1500);
+    const taller = tarjeta('taller-demo'), hist = [...document.querySelectorAll('#inicio .panel')].find((p) => p.firstChild.textContent === 'Historial');
+    const r = { tarjetas: nombres(), franja: franja(), corridaTaller: !!(taller && taller.querySelector('.fila .avance')), historial: hist ? hist.querySelectorAll('.fila').length : -1,
+      sueltaAdentro: !!(tarjeta('sueltas') && tarjeta('sueltas').textContent.includes('notas-sueltas')) };
+    veredicto('P0', [...r.tarjetas].sort().join() === 'huerto-demo,sueltas,taller-demo' && r.corridaTaller && r.sueltaAdentro && r.historial === 1 &&
+      ['Necesita tu atencion · 3', 'permiso pendiente · Arreglar el horno', 'termino, sin revisar · corrida en huerto-demo', 'spec sin aprobar · huerto-demo'].every((t) => r.franja.includes(t)), r);
+  })()`,
+  // 1) se abre el detalle de la corrida: encargo y eventos a la mitad; pasan ~3 refrescos con datos y eventos nuevos
+  `(async () => { ${PRE}
+    abrirCorrida(datos.corridas.find((c) => c.id === '${ID}')); await d(1500);
+    let [enc, ev] = bl('detalle').slice(-2); const a = [medio(enc), medio(ev), ev.children.length];
     await d(11000);
-    const [enc2, ev2] = bl('corridas').slice(-2);
+    const [enc2, ev2] = bl('detalle').slice(-2);
     const r = { encargo: [a[0], enc2.scrollTop], eventos: [a[1], ev2.scrollTop], n: [a[2], ev2.children.length], repintado: enc !== enc2 };
     veredicto('P1', a[0] > 0 && a[1] > 0 && r.encargo[0] === r.encargo[1] && r.eventos[0] === r.eventos[1] && r.n[1] > r.n[0], r);
   })()`,
   // 2) eventos abajo: llegan nuevos y la lista los sigue
   `(async () => { ${PRE}
-    let ev = bl('corridas').pop(); ev.scrollTop = ev.scrollHeight; const n0 = ev.children.length;
+    let ev = bl('detalle').pop(); ev.scrollTop = ev.scrollHeight; const n0 = ev.children.length;
     await d(9000);
-    ev = bl('corridas').pop();
+    ev = bl('detalle').pop();
     const r = { n: [n0, ev.children.length], falta: ev.scrollHeight - ev.scrollTop - ev.clientHeight };
     veredicto('P2', r.n[1] > r.n[0] && r.falta <= 8, r);
   })()`,
@@ -75,20 +114,33 @@ const PASOS = [
     const r = { bloque: [a, b2.scrollTop], repintado: b !== b2, texto: b2.textContent.slice(-12) };
     veredicto('P3', a > 0 && r.bloque[0] === r.bloque[1], r);
   })()`,
-  // 4) la corrida termina en fallo mientras miras: aparece el bloque Error y nada se corre
+  // 4) la corrida termina en fallo mientras miras: el resultado dice el error, nada se corre y,
+  //    como la estas mirando, no aparece en la franja
   `(async () => { ${PRE}
-    ir('corridas'); await d(500);
-    let [enc, ev] = bl('corridas').slice(-2); const a = medio(enc); ev.scrollTop = ev.scrollHeight;
+    ir('detalle'); await d(500);
+    let [enc, ev] = bl('detalle').slice(-2); const a = medio(enc); ev.scrollTop = ev.scrollHeight;
     marca('P4 listo');
     await d(11000);
-    const bs = bl('corridas'); const [enc2, ev2] = bs.slice(-2);
-    const r = { bloques: bs.length, encargo: [a, enc2.scrollTop], faltaEventos: ev2.scrollHeight - ev2.scrollTop - ev2.clientHeight };
-    veredicto('P4', a > 0 && r.bloques === 3 && r.encargo[0] === r.encargo[1] && r.faltaEventos <= 8, r);
+    const bs = bl('detalle'); const [enc2, ev2] = bs.slice(-2);
+    const r = { bloques: bs.length, resultado: bs[0].textContent, encargo: [a, enc2.scrollTop], faltaEventos: ev2.scrollHeight - ev2.scrollTop - ev2.clientHeight, franja: franja() };
+    veredicto('P4', a > 0 && r.bloques === 3 && r.resultado.includes('se cayo') && r.encargo[0] === r.encargo[1] && r.faltaEventos <= 8 && !r.franja.includes('fallo'), r);
+  })()`,
+  // 5) desde la franja se abre la terminada sin revisar; al volver ya no pide atencion y paso al historial
+  `(async () => { ${PRE}
+    ir('inicio'); await d(300);
+    [...parent.document.querySelectorAll('#atencion .item')].find((b) => b.textContent.includes('sin revisar')).click(); await d(300);
+    const enDetalle = actual === 'detalle' && document.querySelector('#detalle-det h1').textContent;
+    document.querySelector('#detalle-det button.volver').click(); await d(4500);
+    const hist = [...document.querySelectorAll('#inicio .panel')].find((p) => p.firstChild.textContent === 'Historial');
+    const r = { enDetalle, actual, franja: franja(), huerto: tarjeta('huerto-demo') && tarjeta('huerto-demo').querySelectorAll('.fila').length, historial: hist.querySelectorAll('.fila').length };
+    veredicto('P5', r.enDetalle === 'Corrida en huerto-demo' && r.actual === 'inicio' && !r.franja.includes('sin revisar') && r.huerto === 0 && r.historial === 3, r);   // la vieja, la de huerto y la que fallo en P4
   })()`,
 ];
 
+const tam = (process.env.OG_E2E_TAMANO || '').split('x').map(Number);
+if (tam.length === 2 && tam.every(Number.isFinite)) fs.writeFileSync(path.join(BASE, 'ajustes.json'), JSON.stringify({ tamano: tam }));
 const env = {
-  ...process.env, OG_PERFIL: dir('perfil'), OG_DATOS: DATOS, OG_BOT: BOT, OG_INICIO: dir('Inicio'), OG_PROYECTOS: dir('proyectos'),
+  ...process.env, OG_PERFIL: dir('perfil'), OG_DATOS: DATOS, OG_BOT: BOT, OG_INICIO: dir('Inicio'), OG_PROYECTOS: PROYS, OG_CLAUDE: CLAUDE,
   OG_SIN_BOT: '1', OG_SIN_VIGILANTE: '1', OG_TRAZA: path.join(BASE, 'og.log'), OG_AJUSTES: path.join(BASE, 'ajustes.json'), OG_SIN_ARRANQUE: '1', OG_CEREBRO_FALSO: '1', OG_OIDO_FUENTE: ';', OG_TABLERO: '1',
   OG_CAPTURA: CAP, OG_PRUEBA_ESPERA: '500',
   // modoCaptura corre OG_PRUEBA_JS en og.html: cada paso se evalua dentro del iframe del tablero
@@ -97,21 +149,28 @@ const env = {
 delete env.ELECTRON_RUN_AS_NODE;
 
 // Mientras corre: cada 2 s un evento nuevo y datos distintos (tokens, memoria)
-const goteo = setInterval(() => { evento(); tokens += 7; estado(); memoria(); }, 2000);
+// (y las corridas "corriendo" se reescriben: al abrir, og cierra como fallo las que no tienen proceso)
+const goteo = setInterval(() => { evento(); tokens += 7; estado(); memoria(); suelta(); }, 2000);
 const p = spawn(process.execPath, [APP, '--fondo'], { env, stdio: 'ignore' });
-const fin = setTimeout(() => spawnSync('taskkill', ['/PID', String(p.pid), '/T', '/F']), 100000);
+const fin = setTimeout(() => spawnSync('taskkill', ['/PID', String(p.pid), '/T', '/F']), 150000);
 // El titulo de la ventana de og lleva el veredicto de cada paso
 const titulos = new Set();
-function leer() {
-  const r = spawnSync('powershell', ['-NoProfile', '-Command',
-    `Get-Process -Id ${p.pid} -ErrorAction SilentlyContinue | ForEach-Object { $_.MainWindowTitle }`], { encoding: 'utf8' });
-  const t = (r.stdout || '').trim(); if (t.includes(' || ')) for (const v of t.split(' || ')[1].split(' ;; ')) titulos.add(v);
+const PS = ['-NoProfile', '-Command', `Get-Process -Id ${p.pid} -ErrorAction SilentlyContinue | ForEach-Object { $_.MainWindowTitle }`];
+function anotar(salida) {
+  const t = (salida || '').trim(); if (t.includes(' || ')) for (const v of t.split(' || ')[1].split(' ;; ')) titulos.add(v);
   if (titulos.has('P4 listo')) final = 'fallo';
 }
+const leer = () => anotar(spawnSync('powershell', PS, { encoding: 'utf8' }).stdout);
+// Sin bloquear: powershell tarda ~1 s y un spawnSync cada segundo frenaria el goteo de eventos
+let leyendo = false;
 const mirar = setInterval(() => {
-  leer();
-  // tras la ultima captura: una lectura mas (el veredicto pudo cambiar despues de la anterior) y cerrar
-  if (fs.existsSync(path.join(CAP, `og-${PASOS.length + 1}.png`))) { leer(); spawnSync('taskkill', ['/PID', String(p.pid), '/T', '/F']); }
+  if (leyendo) return;
+  leyendo = true;
+  execFile('powershell', PS, { encoding: 'utf8' }, (_e, salida) => {
+    leyendo = false; anotar(salida);
+    // tras la ultima captura: una lectura mas (el veredicto pudo cambiar despues de la anterior) y cerrar
+    if (fs.existsSync(path.join(CAP, `og-${PASOS.length + 1}.png`))) { leer(); spawnSync('taskkill', ['/PID', String(p.pid), '/T', '/F']); }
+  });
 }, 1000);
 p.on('exit', () => {
   clearTimeout(fin); clearInterval(goteo); clearInterval(mirar);
@@ -120,8 +179,8 @@ p.on('exit', () => {
   for (const l of vistos) console.log('  ' + l);
   console.log('capturas: ' + CAP);
   let mal = 0;
-  for (const paso of ['P1', 'P2', 'P3', 'P4']) {
-    const l = vistos.find((x) => /^P\d (OK|MAL) /.test(x) && x.startsWith(paso + ' '));
+  for (const paso of PASOS.map((_, i) => 'P' + i)) {
+    const l = vistos.find((x) => /^P\d+ (OK|MAL) /.test(x) && x.startsWith(paso + ' '));
     try { assert.ok(l && l.startsWith(paso + ' OK'), paso + ': ' + (l || 'sin veredicto')); console.log('  ok   ' + paso); }
     catch (e) { mal++; console.log('  MAL  ' + e.message); }
   }

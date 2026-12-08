@@ -3,8 +3,8 @@
 // en OneDrive\...\avatar-og\HOJA-DE-RUTA-JARVIS.md.
 //
 // Piezas:
-//   og.html + orbe.js        el panel (una ventana): orbe y tablero a la izquierda, chat a la derecha
-//   tablero.html             el tablero dentro del panel: corridas, sesiones, memoria, specs, proyectos, uso
+//   og.html + orbe.js        el panel (una ventana): tablero al centro, chat a la derecha, orbe chico arriba
+//   tablero.html             el tablero dentro del panel: inicio (atencion, proyectos y corridas), sesiones, memoria, specs, uso
 //   cerebro.js               un claude.exe vivo por canal (chat, voz)
 //   llamada.js + oido/voz.py la llamada: Whisper -> cerebro -> frases -> edge-tts
 //   herramientas/            las 34 herramientas, el servidor MCP y el freno de contenido ajeno
@@ -687,7 +687,7 @@ function datosTablero() {
     memoria: { indice, archivos: archivosMem.slice(0, 120) },
     specs, proyectos: vistas,
     uso: { ventanas: uso.snapshot(), porProyecto: usoPorProyecto() },
-    ahora: Date.now(),
+    home: D.HOME, ahora: Date.now(),
   };
 }
 ipcMain.handle('tablero-datos', () => datosTablero());

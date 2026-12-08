@@ -71,7 +71,23 @@
   .barras .b .r { height: 7px; background: rgba(var(--azul), .1); border-radius: 4px; overflow: hidden; } .barras .b .r i { display: block; height: 100%; background: rgba(var(--azul), .7); }
   .barras .b .n { text-align: right; color: var(--tenue); }
   .nota { color: var(--tenue); font-size: 12px; margin-top: 10px; max-width: 720px; }
-  nav button:focus-visible, .fila:focus-visible, button.acc:focus-visible { outline: 2px solid rgba(var(--azul), .8); outline-offset: 1px; }
+  /* Inicio: cada proyecto en una tarjeta, con sus corridas adentro */
+  .tarjetas { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px; margin-bottom: 14px; align-items: start; }
+  .tarjeta { background: var(--panel); border: 1px solid var(--borde); border-radius: 12px; padding: 6px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .tarjeta.alerta { border-color: rgba(240,110,94,.45); }
+  .tarjeta.sel, .fila.sel { box-shadow: 0 0 0 1px rgba(var(--azul), .6) inset; }
+  .tarjeta .cab { display: flex; gap: 8px; align-items: center; padding: 6px 6px 2px; border-radius: 8px; cursor: pointer; min-width: 0; }
+  .tarjeta .cab:hover { background: rgba(var(--azul), .06); }
+  .tarjeta .cab b { flex: 1; font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tarjeta .cab.suelta { cursor: default; } .tarjeta .cab.suelta:hover { background: none; } .tarjeta .cab.suelta b { color: var(--tenue); font-weight: 400; }
+  .tarjeta .meta { color: var(--tenue); font-size: 12px; padding: 0 6px 4px; }
+  .avance { grid-column: 1 / -1; height: 4px; border-radius: 2px; background: rgba(var(--azul), .12); overflow: hidden; margin-top: 2px; }
+  .avance i { display: block; height: 100%; border-radius: 2px; background: rgb(var(--azul)); }
+  .avance.indet i { width: 35%; animation: avanza 1.8s ease-in-out infinite; }
+  @keyframes avanza { from { transform: translateX(-100%); } to { transform: translateX(300%); } }
+  @media (prefers-reduced-motion: reduce) { .avance.indet i { animation: none; width: 100%; opacity: .45; } }
+  button.volver { margin-bottom: 12px; }
+  nav button:focus-visible, .fila:focus-visible, button.acc:focus-visible, .cab:focus-visible { outline: 2px solid rgba(var(--azul), .8); outline-offset: 1px; }
   .embebido header .marca { display: none; }   /* dentro del panel de og la marca ya esta en su barra */
   @media (max-width: 760px) {   /* panel angosto: la lista cede espacio al detalle */
     .izq { width: 42%; min-width: 220px; } .kv { grid-template-columns: 96px 1fr; } header { gap: 10px; } nav button { padding: 7px 9px; }
@@ -84,21 +100,20 @@
 <header>
   <span class="marca">OG</span>
   <nav id="pestanas">
-    <button data-v="corridas" class="activo">Corridas</button>
+    <button data-v="inicio" class="activo">Inicio</button>
     <button data-v="sesiones">Sesiones</button>
     <button data-v="memoria">Memoria</button>
     <button data-v="specs">Specs</button>
-    <button data-v="proyectos">Proyectos</button>
     <button data-v="uso">Uso</button>
   </nav>
   <span class="ahora" id="ahora"></span>
 </header>
 <main>
-  <section class="vista activa" id="v-corridas"><div class="col izq" id="corridas-lista"></div><div class="col der det" id="corridas-det"></div></section>
+  <section class="vista activa" id="v-inicio"><div class="col unica" id="inicio"></div></section>
+  <section class="vista" id="v-detalle"><div class="col unica det" id="detalle-det"></div></section>
   <section class="vista" id="v-sesiones"><div class="col izq" id="sesiones-lista"></div><div class="col der det" id="sesiones-det"></div></section>
   <section class="vista" id="v-memoria"><div class="col izq" id="memoria-lista"></div><div class="col der det" id="memoria-det"></div></section>
   <section class="vista" id="v-specs"><div class="col izq" id="specs-lista"></div><div class="col der det" id="specs-det"></div></section>
-  <section class="vista" id="v-proyectos"><div class="col izq" id="proyectos-lista"></div><div class="col der det" id="proyectos-det"></div></section>
   <section class="vista" id="v-uso"><div class="col unica" id="uso"></div></section>
 </main>
 <script>
@@ -115,10 +130,10 @@ if (!window.tablero && window.parent !== window) {
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, texto) => { const e = document.createElement(tag); if (cls) e.className = cls; if (texto !== undefined && texto !== null) e.textContent = texto; return e; };
 let datos = null;
-const sel = { corridas: null, sesiones: null, memoria: null, specs: null, proyectos: null };
-
-const ETQ = { en_cola: 'en cola', corriendo: 'trabajando', terminada: 'terminada', fallo: 'fallo', tiempo: 'se paso de tiempo', cancelada: 'cancelada', pregunto: 'pregunto',
-  necesita_a_davis: 'te necesita', trabajando: 'trabajando', inactiva: 'inactiva', nueva: 'nueva', desconocida: 'sin estado', pendiente: 'sin aprobar', aprobada: 'aprobada', reemplazada: 'cambio: re-aprobar' };
+// Las corridas terminadas que Davis ya abrio: dejan de pedir atencion (se guardan en el perfil de og)
+const REVISADAS = 'og-revisadas';
+const leerRevisadas = () => { try { const l = JSON.parse(localStorage.getItem(REVISADAS)); return Array.isArray(l) ? l : []; } catch { return []; } };
+const sel = { sesiones: null, memoria: null, specs: null, detalle: null, ctx: null, revisadas: leerRevisadas() };
 const pill = (e) => el('span', 'pill p-' + e, ETQ[e] || e);
 function hace(ms) {
   if (!ms) return '';
@@ -126,6 +141,8 @@ function hace(ms) {
   if (m < 1) return 'recien'; if (m < 60) return `hace ${m} min`;
   const h = Math.round(m / 60); return h < 48 ? `hace ${h} h` : `hace ${Math.round(h / 24)} d`;
 }
+// Rutas mas cortas (y sin el nombre de usuario en las capturas): la carpeta personal es ~
+const corto = (r) => { const h = datos && datos.home; return h && String(r).toLowerCase().startsWith(h.toLowerCase()) ? '~' + String(r).slice(h.length) : r; };
 const miles = (n) => n >= 1e6 ? (n / 1e6).toFixed(1) + ' M' : n >= 1e3 ? Math.round(n / 1e3) + ' k' : String(n || 0);
 function fila(titulo, sub, meta, extra, onclick, seleccionada) {
   const f = el('div', 'fila' + (seleccionada ? ' sel' : ''));
@@ -152,6 +169,51 @@ function estaAbajo(e, tol = 8) { return e.scrollHeight - e.scrollTop - e.clientH
 function huella(datos, sel, vista, ms) { const { ahora, ...resto } = datos; return JSON.stringify([vista, sel, Math.floor(ms / 30000), resto]); }
 // Claves estables para devolver scroll y foco aunque aparezca o se vaya una caja; las repetidas se numeran
 function claves(nombres) { const n = {}; return nombres.map((k) => { n[k] = (n[k] || 0) + 1; return n[k] > 1 ? k + '#' + n[k] : k; }); }
+const ETQ = { en_cola: 'en cola', corriendo: 'trabajando', terminada: 'terminada', fallo: 'fallo', tiempo: 'se paso de tiempo', cancelada: 'cancelada', pregunto: 'pregunto',
+  necesita_a_davis: 'te necesita', trabajando: 'trabajando', inactiva: 'inactiva', nueva: 'nueva', desconocida: 'sin estado', pendiente: 'sin aprobar', aprobada: 'aprobada', reemplazada: 'cambio: re-aprobar' };
+const ACTIVA = ['en_cola', 'corriendo'];
+const FINAL = ['terminada', 'fallo', 'tiempo', 'cancelada', 'pregunto'];
+const misma = (a, b) => String(a || '').replace(/\//g, '\\').replace(/\\+$/, '').toLowerCase() === String(b || '').replace(/\//g, '\\').replace(/\\+$/, '').toLowerCase();
+// Terminada y sin abrir (los ultimos 3 dias): pide atencion. Cancelada no: la cancelo Davis.
+const porRevisar = (c, rev, ahora) => FINAL.includes(c.estado) && c.estado !== 'cancelada' && !rev.includes(c.id) && ahora - (Date.parse(c.terminada || c.creada) || 0) < 3 * 86400000;
+// La franja "Necesita tu atencion": fallos y terminadas sin revisar, permisos pendientes, specs sin aprobar. Lo urgente primero.
+function atencion(d, rev, ahora) {
+  const out = [];
+  for (const c of d.corridas) if (porRevisar(c, rev, ahora)) {
+    const que = `${c.tipo === 'build' ? 'build' : 'corrida'} en ${c.proyecto}`;
+    out.push({ tipo: 'corrida', id: c.id, urgente: c.estado !== 'terminada', texto: c.estado === 'terminada' ? `termino, sin revisar · ${que}` : `${ETQ[c.estado] || c.estado} · ${que}` });
+  }
+  for (const s of d.sesiones) if (s.estado === 'necesita_a_davis')
+    out.push({ tipo: 'sesion', id: s.sesion, urgente: true, texto: `${/permission/i.test(s.razon || '') ? 'permiso pendiente' : 'te espera'} · ${s.nombreVoz}` });
+  for (const s of d.specs) if (s.estado !== 'aprobada')
+    out.push({ tipo: 'spec', id: s.ruta + '|' + s.rel, urgente: false, texto: `spec ${ETQ[s.estado] || s.estado} · ${s.proyecto}` });
+  return out.sort((a, b) => b.urgente - a.urgente);
+}
+// Proyectos al centro: cada uno con sus corridas a la vista (activas y por revisar); las sin proyecto, "sueltas".
+// Lo demas va al historial. Un proyecto sin nada que mostrar queda en "otros".
+function agrupar(d, rev, ahora) {
+  const aLaVista = (c) => ACTIVA.includes(c.estado) || porRevisar(c, rev, ahora);
+  const vista = d.corridas.filter(aLaVista);
+  const historial = d.corridas.filter((c) => !aLaVista(c));
+  const tarjetas = [], otros = [];
+  for (const p of d.proyectos) {
+    const corridas = vista.filter((c) => misma(c.ruta, p.ruta));
+    const specs = d.specs.filter((s) => misma(s.ruta, p.ruta) && s.estado !== 'aprobada').length;
+    const estado = p.necesitan || corridas.some((c) => !ACTIVA.includes(c.estado) && c.estado !== 'terminada') ? 'necesita_a_davis'
+      : corridas.some((c) => ACTIVA.includes(c.estado)) ? 'trabajando' : specs ? 'pendiente' : corridas.length ? 'terminada' : 'inactiva';
+    if (corridas.length || p.sesiones || specs || (p.progreso && p.progreso.hechas < p.progreso.total)) tarjetas.push({ p, corridas, estado });
+    else otros.push(p);
+  }
+  const sueltas = vista.filter((c) => !d.proyectos.some((p) => misma(c.ruta, p.ruta)));
+  return { tarjetas, otros, sueltas, historial };
+}
+// Lo que dejo la corrida: su error, o lo ultimo que dijo al terminar
+function resultadoDe(c, ev) {
+  if (c.error) return c.error;
+  const fin = (ev || []).filter((x) => x.t === 'fin').pop();
+  if (fin) return fin.v;
+  return ACTIVA.includes(c.estado) ? 'Todavia esta trabajando.' : 'No dejo un resultado.';
+}
 // </puras>
 // Nombre de una caja (.col por id, .bloque por el h2 que lo titula) o de un boton (su texto)
 function nombre(e) {
@@ -166,23 +228,84 @@ function seleccionEn(n) {
   return [s.anchorNode, s.focusNode].some((x) => { const e = x && (x.nodeType === 1 ? x : x.parentElement); const b = e && e.closest('.bloque'); return !!b && n.contains(b); });
 }
 
-// ───────────── Corridas ─────────────
-const ALERTA = ['fallo', 'tiempo', 'pregunto'];
-const ACTIVA = ['en_cola', 'corriendo'];
-function pintarCorridas() {
-  const l = datos.corridas;
-  const f = (c) => fila([pill(c.estado), document.createTextNode(` ${c.tipo === 'build' ? 'Build' : 'Corrida'} · ${c.proyecto}`)],
-    (c.prompt || '').replace(/^\[[^\]]+\]\s*/, '').slice(0, 160), `${c.duracion} · ${miles(c.tokens.entrada + c.tokens.salida)} tok`, null,
-    () => { if (c.id === transId) return; sel.corridas = c.id; pintarCorridas(); }, sel.corridas === c.id);   // la que ya se ve: no tocar su scroll
-  const lista = limpiar($('corridas-lista'));
-  const alertas = l.filter((c) => ALERTA.includes(c.estado) && Date.now() - Date.parse(c.terminada || c.creada) < 3 * 86400000);
-  if (alertas.length) lista.append(panel('Necesita atencion', alertas.map(f), 'alerta'));
-  lista.append(panel('Activas', l.filter((c) => ACTIVA.includes(c.estado)).map(f)));
-  lista.append(panel('Historial', l.filter((c) => !ACTIVA.includes(c.estado)).slice(0, 50).map(f)));
-  const c = l.find((x) => x.id === sel.corridas) || l[0];
-  const det = limpiar($('corridas-det'));
-  if (!c) { det.append(el('div', 'vacio', 'og no ha lanzado corridas todavia. Se lanzan desde el chat o la llamada ("lanza una corrida en...").')); return; }
-  det.append(el('h1', '', `${c.tipo === 'build' ? 'Build' : 'Corrida'} en ${c.proyecto}`), el('div', 'sub', c.ruta));
+// ───────────── Inicio: proyectos con sus corridas ─────────────
+const elegido = (tipo, id) => !!sel.ctx && sel.ctx.tipo === tipo && sel.ctx.id === id;
+const encargo = (c) => (c.prompt || '').replace(/^\[[^\]]+\]\s*/, '');
+function clicable(e, fn) { e.onclick = fn; e.tabIndex = 0; e.onkeydown = (k) => { if (k.key === 'Enter' || k.key === ' ') { k.preventDefault(); fn(); } }; return e; }
+function filaCorrida(c, p) {
+  const f = fila([pill(c.estado), document.createTextNode(` ${c.tipo === 'build' ? 'Build' : 'Corrida'}${p ? '' : ' · ' + c.proyecto}`)],
+    encargo(c).slice(0, 160), `${c.duracion} · ${miles(c.tokens.entrada + c.tokens.salida)} tok`, null, () => abrirCorrida(c), elegido('corrida', c.id));
+  if (ACTIVA.includes(c.estado)) {
+    // el avance real solo existe en un build (tareas del plan); una corrida suelta muestra que sigue viva
+    const pr = c.tipo === 'build' && p && p.progreso;
+    const a = el('div', 'avance' + (pr ? '' : ' indet')); const i = el('i'); a.append(i); f.append(a);
+    if (pr) { i.style.width = Math.round(pr.hechas / Math.max(1, pr.total) * 100) + '%'; f.append(el('div', 's', `${pr.hechas} de ${pr.total} tareas${pr.actual ? ` · va en la ${pr.actual.n}: ${pr.actual.titulo}` : ''}`)); }
+  }
+  return f;
+}
+const metaProyecto = (p) => [p.sesiones && `${p.sesiones} conv.`, p.specs && `${p.specs} spec`, p.corridas && `${p.corridas} corr.`, hace(p.ultimo)].filter(Boolean).join(' · ');
+function tarjetaProyecto(p, corridas, estado) {
+  const t = el('div', 'tarjeta' + (estado === 'necesita_a_davis' ? ' alerta' : '') + (p && elegido('proyecto', p.ruta) ? ' sel' : ''));
+  const cab = el('div', 'cab' + (p ? '' : ' suelta'));
+  cab.append(el('b', '', p ? p.nombre : 'sueltas'));
+  if (p) { cab.append(pill(estado)); clicable(cab, () => abrirProyecto(p)); }
+  t.append(cab, el('div', 'meta', p ? metaProyecto(p) : 'corridas fuera de tus proyectos'));
+  if (p && p.progreso && p.progreso.hechas < p.progreso.total && !corridas.some((c) => c.tipo === 'build' && ACTIVA.includes(c.estado)))
+    t.append(el('div', 'meta', `build: ${p.progreso.hechas} de ${p.progreso.total} tareas`));
+  t.append(...corridas.map((c) => filaCorrida(c, p)));
+  return t;
+}
+function pintarInicio() {
+  const raiz = limpiar($('inicio'));
+  const g = agrupar(datos, sel.revisadas, Date.now());
+  raiz.append(el('h2', '', 'Proyectos'));
+  const grid = el('div', 'tarjetas');
+  for (const { p, corridas, estado } of g.tarjetas) grid.append(tarjetaProyecto(p, corridas, estado));
+  if (g.sueltas.length) grid.append(tarjetaProyecto(null, g.sueltas, ''));
+  if (grid.children.length) raiz.append(grid);
+  else raiz.append(el('div', 'vacio', 'Nada en marcha. og lanza corridas desde el chat o la llamada ("lanza una corrida en...").'));
+  if (g.otros.length) raiz.append(panel(`Otros proyectos (${g.otros.length})`, g.otros.map((p) => fila(p.nombre, corto(p.ruta), hace(p.ultimo), null, () => abrirProyecto(p), elegido('proyecto', p.ruta)))));
+  raiz.append(panel('Historial', g.historial.slice(0, 50).map((c) => filaCorrida(c, null))));
+}
+
+// ───────────── Detalle: actividad y resultado, con volver ─────────────
+let vistaAntes = 'inicio';
+function elegir(ctx) {
+  sel.ctx = { tipo: ctx.tipo, id: ctx.id };
+  if (window.parent !== window && parent.ponerContexto) parent.ponerContexto(ctx);
+}
+// Abrir una corrida terminada (o verla terminar) es revisarla
+function marcarRevisada(c) {
+  if (!c || !FINAL.includes(c.estado) || sel.revisadas.includes(c.id)) return;
+  sel.revisadas = [...sel.revisadas, c.id].slice(-500);
+  try { localStorage.setItem(REVISADAS, JSON.stringify(sel.revisadas)); } catch {}
+}
+function abrirCorrida(c) {
+  marcarRevisada(c);
+  sel.detalle = { tipo: 'corrida', id: c.id };
+  elegir({ tipo: 'corrida', id: c.id, titulo: `${c.tipo === 'build' ? 'build' : 'corrida'} en ${c.proyecto}` });
+  ir('detalle');
+  pintarFranja();
+}
+function abrirProyecto(p) {
+  sel.detalle = { tipo: 'proyecto', id: p.ruta };
+  elegir({ tipo: 'proyecto', id: p.ruta, titulo: p.nombre });
+  ir('detalle');
+}
+// og.html quita el chip "sobre: ...": se deja de marcar lo elegido
+window.soltarContexto = () => { sel.ctx = null; if (datos) pintar(actual); };
+function volver() { ir(vistaAntes); }
+function pintarDetalle() {
+  const det = limpiar($('detalle-det'));
+  trans = null; transId = null; resul = null;
+  const v = el('button', 'acc volver', '← Volver'); v.onclick = volver; det.append(v);
+  const d = sel.detalle || {};
+  const c = d.tipo === 'corrida' && datos.corridas.find((x) => x.id === d.id);
+  const p = d.tipo === 'proyecto' && datos.proyectos.find((x) => x.ruta === d.id);
+  if (c) detalleCorrida(det, c); else if (p) detalleProyecto(det, p); else det.append(el('div', 'vacio', 'Eso ya no esta en el tablero.'));
+}
+function detalleCorrida(det, c) {
+  det.append(el('h1', '', `${c.tipo === 'build' ? 'Build' : 'Corrida'} en ${c.proyecto}`), el('div', 'sub', corto(c.ruta)));
   const kv = el('dl', 'kv');
   const par = (k, v) => kv.append(el('dt', '', k), el('dd', '', v));
   const e = el('dd'); e.append(pill(c.estado)); kv.append(el('dt', '', 'Estado'), e);
@@ -192,7 +315,9 @@ function pintarCorridas() {
   if (c.retoma) par('Retoma', 'sigue el trabajo de una corrida anterior');
   det.append(kv);
   if (ACTIVA.includes(c.estado)) { const b = el('button', 'acc peligro', 'Cancelar'); b.onclick = async () => { b.disabled = true; b.disabled = !!(await tablero.cancelar(c.id).catch(() => false)); }; det.append(b); }
-  if (c.error) det.append(el('h2', '', 'Error'), el('div', 'bloque', c.error));
+  const ev = ultEv.id === c.id ? ultEv.ev : [];
+  resul = el('div', 'bloque', resultadoDe(c, ev)); transC = c;
+  det.append(el('h2', '', 'Resultado'), resul);
   det.append(el('h2', '', 'Encargo'), el('div', 'bloque', c.prompt));
   // Con lo ultimo que se trajo: el bloque nace con su alto y el scroll se puede devolver
   trans = el('div', 'bloque'); transId = c.id;
@@ -200,7 +325,7 @@ function pintarCorridas() {
   det.append(el('h2', '', 'Lo que va haciendo'), trans);
   actualizarEventos();
 }
-let trans = null, transId = null, ultEv = { id: null, json: '', ev: [] };
+let trans = null, transId = null, transC = null, resul = null, ultEv = { id: null, json: '', ev: [] };
 function llenarEventos(t, ev) {
   limpiar(t);
   if (!ev.length) t.append(el('div', 'vacio', 'Sin eventos todavia.'));
@@ -219,12 +344,56 @@ async function actualizarEventos() {
   ultEv = { id, json, ev };
   llenarEventos(t, ev);
   t.scrollTop = abajo ? t.scrollHeight : pos;
+  const r = resultadoDe(transC, ev);
+  if (resul && resul.textContent !== r && !seleccionEn(resul.parentElement)) resul.textContent = r;
+}
+function detalleProyecto(det, p) {
+  det.append(el('h1', '', p.nombre), el('div', 'sub', corto(p.ruta)));
+  const ab = el('button', 'acc', 'Abrir carpeta'); ab.onclick = () => tablero.abrir(p.ruta); det.append(ab);
+  const kv = el('dl', 'kv');
+  const par = (k, v) => kv.append(el('dt', '', k), el('dd', '', v));
+  par('Conversaciones', `${p.sesiones} abiertas${p.necesitan ? `, ${p.necesitan} te necesita` : ''}`);
+  par('Corridas de og', String(p.corridas)); par('Specs', String(p.specs));
+  par('Conocido por', p.fuentes.join(', ')); par('Ultima actividad', hace(p.ultimo));
+  if (p.progreso) par('Build', `${p.progreso.hechas} de ${p.progreso.total} tareas${p.progreso.actual ? ` · va en la ${p.progreso.actual.n}: ${p.progreso.actual.titulo}` : ' · todas listas'}`);
+  det.append(kv);
+  const ss = datos.sesiones.filter((s) => misma(s.cwd, p.ruta));
+  if (ss.length) det.append(el('h2', '', 'Conversaciones'), panel('', ss.map((s) => fila([pill(s.estado), document.createTextNode(' ' + s.nombreVoz)], s.pedido || '', hace(s.ultimo), null, () => { sel.sesiones = s.sesion; ir('sesiones'); }))));
+  const cs = datos.corridas.filter((c) => misma(c.ruta, p.ruta));
+  if (cs.length) det.append(el('h2', '', 'Corridas'), panel('', cs.slice(0, 10).map((c) => filaCorrida(c, p))));
+}
+
+// ───────────── Franja "Necesita tu atencion" ─────────────
+// Vive arriba de og.html, a todo el ancho (fuera de este iframe); la pinta el tablero porque tiene los datos.
+let huellaFranja = '';
+function pintarFranja() {
+  const f = window.parent !== window && parent.document.getElementById('atencion');
+  if (!f || !datos) return;
+  const items = atencion(datos, sel.revisadas, Date.now());
+  const h = JSON.stringify(items);
+  if (h === huellaFranja) return;
+  huellaFranja = h;
+  limpiar(f);
+  f.classList.toggle('en-orden', !items.length);
+  f.append(el('span', 'titulo', items.length ? `Necesita tu atencion · ${items.length}` : 'Todo en orden'));
+  for (const it of items) {
+    const b = el('button', 'item' + (it.urgente ? ' urgente' : ''));
+    b.append(el('span', 'punto'), el('span', 'txt', it.texto));
+    b.title = it.texto;
+    b.onclick = () => irA(it);
+    f.append(b);
+  }
+}
+function irA(it) {
+  if (it.tipo === 'corrida') { const c = datos.corridas.find((x) => x.id === it.id); if (c) abrirCorrida(c); }
+  else if (it.tipo === 'sesion') { sel.sesiones = it.id; ir('sesiones'); }
+  else if (it.tipo === 'spec') { sel.specs = it.id; ir('specs'); }
 }
 
 // ───────────── Sesiones ─────────────
 function pintarSesiones() {
   const l = datos.sesiones;
-  const f = (s) => fila([pill(s.estado), document.createTextNode(' ' + s.nombreVoz)], s.pedido || s.cwd,
+  const f = (s) => fila([pill(s.estado), document.createTextNode(' ' + s.nombreVoz)], s.pedido || corto(s.cwd),
     hace(s.estado === 'necesita_a_davis' ? s.desde : s.ultimo) + (s.consola ? ' · consola' : s.entrada === 'claude-desktop' ? ' · app' : ''), null,
     () => { sel.sesiones = s.sesion; pintarSesiones(); }, sel.sesiones === s.sesion);
   const lista = limpiar($('sesiones-lista'));
@@ -240,7 +409,7 @@ function pintarSesiones() {
     det.append(v);
     const tot = el('dl', 'kv'); det.append(tot); return;
   }
-  det.append(el('h1', '', s.nombreVoz), el('div', 'sub', s.cwd));
+  det.append(el('h1', '', s.nombreVoz), el('div', 'sub', corto(s.cwd)));
   if (s.estado === 'necesita_a_davis') {
     const b = el('div', 'banda'); b.append(el('b', '', `Te esta esperando ${hace(s.desde)}`), document.createTextNode(' — ' + (s.razon || 'se detuvo en una pregunta')));
     b.append(el('div', '', s.consola ? 'og puede apretar la tecla por ti (answer_dialog) si le dices cual.' : 'Esta en la app de escritorio: ese aviso lo respondes tu en la app.'));
@@ -298,31 +467,6 @@ function pintarSpecs() {
   det.append(el('div', 'nota', 'Dile a og "cambia la 3", "quita la 5" o "aprobado". Si el texto cambia despues de aprobarla, queda marcada para aprobar otra vez.'));
 }
 
-// ───────────── Proyectos ─────────────
-function pintarProyectos() {
-  const l = datos.proyectos;
-  const lista = limpiar($('proyectos-lista'));
-  lista.append(panel('Proyectos', l.map((p) => fila(p.nombre, p.ruta,
-    [p.sesiones && `${p.sesiones} ses.`, p.corridas && `${p.corridas} corr.`, p.specs && `${p.specs} spec`].filter(Boolean).join(' · ') || hace(p.ultimo),
-    p.necesitan ? pill('necesita_a_davis') : null, () => { sel.proyectos = p.ruta; pintarProyectos(); }, sel.proyectos === p.ruta))));
-  const p = l.find((x) => x.ruta === sel.proyectos) || l[0];
-  const det = limpiar($('proyectos-det'));
-  if (!p) { det.append(el('div', 'vacio', 'No hay proyectos todavia.')); return; }
-  det.append(el('h1', '', p.nombre), el('div', 'sub', p.ruta));
-  const ab = el('button', 'acc', 'Abrir carpeta'); ab.onclick = () => tablero.abrir(p.ruta); det.append(ab);
-  const kv = el('dl', 'kv');
-  const par = (k, v) => kv.append(el('dt', '', k), el('dd', '', v));
-  par('Conversaciones', `${p.sesiones} abiertas${p.necesitan ? `, ${p.necesitan} te necesita` : ''}`);
-  par('Corridas de og', String(p.corridas)); par('Specs', String(p.specs));
-  par('Conocido por', p.fuentes.join(', ')); par('Ultima actividad', hace(p.ultimo));
-  if (p.progreso) par('Build', `${p.progreso.hechas} de ${p.progreso.total} tareas${p.progreso.actual ? ` · va en la ${p.progreso.actual.n}: ${p.progreso.actual.titulo}` : ' · todas listas'}`);
-  det.append(kv);
-  const ss = datos.sesiones.filter((s) => s.cwd.toLowerCase() === p.ruta.toLowerCase());
-  if (ss.length) det.append(el('h2', '', 'Conversaciones'), panel('', ss.map((s) => fila([pill(s.estado), document.createTextNode(' ' + s.nombreVoz)], s.pedido || '', hace(s.ultimo), null, () => { sel.sesiones = s.sesion; ir('sesiones'); }))));
-  const cs = datos.corridas.filter((c) => c.ruta.toLowerCase() === p.ruta.toLowerCase());
-  if (cs.length) det.append(el('h2', '', 'Corridas'), panel('', cs.slice(0, 10).map((c) => fila([pill(c.estado), document.createTextNode(` ${c.tipo}`)], c.prompt.replace(/^\[[^\]]+\]\s*/, '').slice(0, 120), c.duracion, null, () => { sel.corridas = c.id; ir('corridas'); }))));
-}
-
 // ───────────── Uso ─────────────
 function pintarUso() {
   const u = datos.uso;
@@ -357,8 +501,8 @@ function pintarUso() {
 }
 
 // ───────────── navegacion y refresco ─────────────
-const PINTAR = { corridas: pintarCorridas, sesiones: pintarSesiones, memoria: pintarMemoria, specs: pintarSpecs, proyectos: pintarProyectos, uso: pintarUso };
-let actual = 'corridas';
+const PINTAR = { inicio: pintarInicio, detalle: pintarDetalle, sesiones: pintarSesiones, memoria: pintarMemoria, specs: pintarSpecs, uso: pintarUso };
+let actual = 'inicio';
 // Repinta una pestana solo si cambio lo que muestra, sin mover lo que Davis esta leyendo
 const ultima = {};
 function pintar(v) {
@@ -373,8 +517,10 @@ function pintar(v) {
   return true;
 }
 function ir(v) {
+  if (v === 'detalle' && actual !== 'detalle') vistaAntes = actual;
   actual = v;
-  document.querySelectorAll('nav button').forEach((b) => b.classList.toggle('activo', b.dataset.v === v));
+  // en el detalle queda marcada la pestana de donde se vino (a donde vuelve)
+  document.querySelectorAll('nav button').forEach((b) => b.classList.toggle('activo', b.dataset.v === (v === 'detalle' ? vistaAntes : v)));
   document.querySelectorAll('.vista').forEach((s) => s.classList.toggle('activa', s.id === 'v-' + v));
   if (datos) pintar(v);
 }
@@ -384,14 +530,13 @@ async function refrescar() {
   try { datos = await tablero.datos(); } catch (e) { return; }
   $('ahora').textContent = seleccionEn($('v-' + actual)) ? 'pausado: hay texto seleccionado' : 'actualizado ' + new Date(datos.ahora).toLocaleTimeString('es-CL');
   const nec = datos.sesiones.filter((s) => s.estado === 'necesita_a_davis').length;
-  const alertas = datos.corridas.filter((c) => ALERTA.includes(c.estado) && Date.now() - Date.parse(c.terminada || c.creada) < 3 * 86400000).length;
-  for (const [v, n] of [['sesiones', nec], ['corridas', alertas]]) {
-    const b = document.querySelector(`nav button[data-v="${v}"]`);
-    const c = b.querySelector('.cuenta'); if (c) c.remove();
-    if (n) b.append(el('span', 'cuenta', String(n)));
-  }
+  const b = document.querySelector('nav button[data-v="sesiones"]');
+  const c = b.querySelector('.cuenta'); if (c) c.remove();
+  if (nec) b.append(el('span', 'cuenta', String(nec)));
+  if (actual === 'detalle' && sel.detalle && sel.detalle.tipo === 'corrida') marcarRevisada(datos.corridas.find((x) => x.id === sel.detalle.id));
+  pintarFranja();
   // Los eventos de la corrida no vienen en datos: se revisan aunque lo demas no cambie
-  if (!pintar(actual) && actual === 'corridas') actualizarEventos();
+  if (!pintar(actual) && actual === 'detalle') actualizarEventos();
 }
 tablero.alCambiar(() => { clearTimeout(window._t); window._t = setTimeout(refrescar, 300); });
 refrescar();

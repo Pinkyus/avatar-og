@@ -13,15 +13,38 @@
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html, body { height: 100%; background: var(--fondo); color: var(--texto); overflow: hidden;
                font-family: 'Segoe UI', system-ui, sans-serif; font-size: 14px; }
-  /* un solo panel: barra arriba; a la izquierda el orbe y el tablero; a la derecha el chat, siempre visible */
-  body { display: grid; grid-template-columns: minmax(0, 1fr) clamp(320px, 32vw, 440px); grid-template-rows: auto minmax(0, 1fr);
-         background: radial-gradient(ellipse 60% 45% at 38% 30%, rgba(var(--azul), 0.07), transparent 70%), var(--fondo); }
-  #centro { grid-row: 2; grid-column: 1; display: flex; flex-direction: column; min-height: 0; padding: 0 0 14px 16px; gap: 10px; }
-  #orbe { display: block; width: 100%; flex: 2 1 0; min-height: 150px; }
-  #marcoTablero { flex: 3 1 0; min-height: 0; display: flex; flex-direction: column; border: 1px solid rgba(var(--azul), 0.16);
+  /* un tablero con un chat: barra arriba (orbe chico en la esquina), la franja de atencion a todo el ancho,
+     el tablero al centro y el chat a la derecha, siempre visible */
+  body { display: grid; grid-template-columns: minmax(0, 1fr) clamp(320px, 30vw, 420px); grid-template-rows: auto auto minmax(0, 1fr);
+         background: radial-gradient(ellipse 50% 35% at 30% 0%, rgba(var(--azul), 0.06), transparent 70%), var(--fondo); }
+  #centro { grid-row: 3; grid-column: 1; display: flex; flex-direction: column; min-height: 0; padding: 0 0 14px 16px; }
+  #orbe { display: block; width: 44px; height: 44px; flex: none; margin: -6px 0; }
+  #marcoTablero { flex: 1; min-height: 0; display: flex; flex-direction: column; border: 1px solid rgba(var(--azul), 0.16);
                   border-radius: 12px; overflow: hidden; background: #07080c; box-shadow: 0 0 24px rgba(var(--azul), 0.05) inset; }
   #marcoTablero iframe { flex: 1; width: 100%; border: 0; display: block; }
-  body.sin-tablero #marcoTablero { display: none; }
+  /* sin tablero (lo escondio Davis, o el panel compacto al despertar): el chat ocupa todo */
+  body.sin-tablero { grid-template-columns: minmax(0, 1fr); }
+  body.sin-tablero #centro, body.sin-tablero #atencion { display: none; }
+  body.sin-tablero #abajo { grid-column: 1; margin-left: 16px; }
+  /* franja "Necesita tu atencion": la pinta el tablero (tablero.html) con sus datos */
+  #atencion { grid-row: 2; grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 16px 10px;
+              padding: 6px 10px; max-height: 70px; overflow-y: auto; border-radius: 10px;
+              border: 1px solid rgba(240, 110, 94, 0.4); background: rgba(48, 16, 16, 0.45); }
+  #atencion:empty { display: none; }
+  #atencion.en-orden { border-color: rgba(123, 211, 137, 0.25); background: rgba(123, 211, 137, 0.04); }
+  #atencion .titulo { font-size: 10.5px; letter-spacing: 2px; text-transform: uppercase; color: #f0a58c; margin-right: 6px; white-space: nowrap; }
+  #atencion.en-orden .titulo { color: #7bd389; }
+  #atencion.en-orden .titulo::before { content: ''; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #7bd389; margin-right: 8px; }
+  #atencion .item { display: inline-flex; align-items: center; gap: 7px; height: 24px; max-width: 320px; padding: 0 10px 0 8px; border-radius: 12px;
+                    border: 1px solid rgba(240, 192, 80, 0.3); background: rgba(240, 192, 80, 0.07); color: var(--texto);
+                    font: inherit; font-size: 12px; cursor: pointer; }
+  #atencion .item:hover { background: rgba(240, 192, 80, 0.16); }
+  #atencion .item .txt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #atencion .item .punto { width: 7px; height: 7px; border-radius: 50%; background: #f0c050; flex: none; }
+  #atencion .item.urgente { border-color: rgba(240, 110, 94, 0.45); background: rgba(240, 110, 94, 0.1); }
+  #atencion .item.urgente:hover { background: rgba(240, 110, 94, 0.2); }
+  #atencion .item.urgente .punto { background: #f06e5e; }
+  #atencion .item:focus-visible { outline: 2px solid rgba(var(--azul), 0.8); outline-offset: 1px; }
   #btnTablero[aria-pressed="true"] { background: rgba(var(--azul), 0.16); color: rgba(var(--azul), 0.95); }
   .rotulo { font-size: 10.5px; letter-spacing: 3px; text-transform: uppercase; color: var(--tenue); padding: 2px 2px 0; }
   ::-webkit-scrollbar { width: 6px; }
@@ -30,7 +53,7 @@
   ::-webkit-scrollbar-thumb:hover { background: rgba(var(--azul), 0.45); }
 
   /* barra de arriba */
-  #barra { grid-column: 1 / -1; display: flex; align-items: center; padding: 14px 16px; gap: 8px; z-index: 5; }
+  #barra { grid-column: 1 / -1; display: flex; align-items: center; padding: 12px 16px; gap: 8px; z-index: 5; }
   #nombre { letter-spacing: 6px; font-size: 11px; font-weight: 300; color: var(--tenue); text-transform: uppercase; }
   #espacio { flex: 1; }
   /* chip del oido: dice si og te esta escuchando ("Oye og"); un clic pausa o reanuda */
@@ -69,7 +92,7 @@
   #menu .valor { color: var(--tenue); font-size: 12px; }
 
   /* conversacion: la columna de la derecha */
-  #abajo { grid-row: 2; grid-column: 2; min-height: 0; z-index: 4; margin: 0 16px 14px 12px; padding: 10px 12px 10px;
+  #abajo { grid-row: 3; grid-column: 2; min-height: 0; z-index: 4; margin: 0 16px 14px 12px; padding: 10px 12px 10px;
            display: flex; flex-direction: column; gap: 8px; border: 1px solid rgba(var(--azul), 0.16); border-radius: 12px;
            background: rgba(10, 14, 22, 0.55); }
   #hilo { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding: 18px 2px 4px;
@@ -145,6 +168,7 @@
 </head>
 <body>
 <div id="barra">
+  <canvas id="orbe" aria-hidden="true"></canvas>
   <div id="nombre">og</div>
   <button class="chip" id="chipOido" title="" aria-live="polite"><span class="punto" aria-hidden="true"></span><span class="txt">Oye og</span></button>
   <div id="espacio"></div>
@@ -171,17 +195,18 @@
   <label>Leer en voz alta lo de Telegram <input type="checkbox" id="optVoz"></label>
   <label>Volumen <input type="range" id="optVolumen" min="0" max="1" step="0.05"></label>
   <hr>
-  <button id="btnTablero2">Mostrar u ocultar el tablero <span class="valor">corridas, sesiones…</span></button>
+  <button id="btnTablero2">Mostrar u ocultar el tablero <span class="valor">proyectos, corridas…</span></button>
   <button id="btnNueva">Conversacion nueva <span class="valor">chat</span></button>
   <button id="btnParar">Parar a og <span class="valor">Esc</span></button>
   <hr>
   <button id="btnSalir">Cerrar og</button>
 </div>
 
+<div id="atencion" role="region" aria-label="Necesita tu atencion" aria-live="polite"></div>
+
 <div id="centro">
-  <canvas id="orbe" aria-hidden="true"></canvas>
   <section id="marcoTablero" aria-label="Tablero">
-    <iframe id="tablero" src="tablero.html" title="Tablero: corridas, sesiones, memoria, specs, proyectos, uso"></iframe>
+    <iframe id="tablero" src="tablero.html" title="Tablero: proyectos y corridas, sesiones, memoria, specs, uso"></iframe>
   </section>
 </div>
 
@@ -717,7 +742,6 @@ function aplicarTablero() {
   const reanuda = marco.dataset.quieto === 'si' && !quieto;
   marco.dataset.quieto = quieto ? 'si' : '';   // antes de refrescar: refrescar() no hace nada si sigue quieto
   if (reanuda) marco.contentWindow.refrescar?.();
-  dispatchEvent(new Event('resize'));   // el orbe toma el alto que dejo el tablero
 }
 function alternarTablero(v = !tableroVisible) { tableroVisible = v; aplicarTablero(); }
 og.alRecibir((m) => {
