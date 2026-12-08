@@ -401,6 +401,30 @@ fs.writeFileSync(path.join(PROY, '.env'), 'CLAVE=secreta\n');
     } finally { px.cerrar(); eco.close(); web.close(); }
   });
 
+  console.log('\nRutas reales (junctions y nombres cortos 8.3)');
+  await prueba('una junction hacia .claude no se acepta como proyecto (con un home falso)', async () => {
+    // Proceso aparte con USERPROFILE falso: nada toca el ~/.claude de verdad
+    const casa = fs.mkdtempSync(path.join(os.tmpdir(), 'og-casa-'));
+    fs.mkdirSync(path.join(casa, '.claude'));
+    const enlace = path.join(D.PROYECTOS, 'enlace-claude-' + Date.now());
+    fs.symlinkSync(path.join(casa, '.claude'), enlace, 'junction');
+    try {
+      const code = `const P = require(${JSON.stringify(path.join(APP, 'herramientas', 'proyectos'))});
+        process.stdout.write(JSON.stringify({ privada: P.carpetaPrivada(process.argv[1]), r: P.resolver(process.argv[1]) }));`;
+      const r = require('child_process').spawnSync(process.execPath, ['-e', code, enlace], { encoding: 'utf8',
+        env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', USERPROFILE: casa, HOME: casa, LOCALAPPDATA: path.join(casa, 'no-local'), APPDATA: path.join(casa, 'no-roaming') } });
+      const o = JSON.parse(r.stdout || '{}');
+      assert.ok(o.privada === true && o.r && o.r.problema, r.stdout + r.stderr);
+    } finally { fs.rmdirSync(enlace); }   // rmdir quita solo la junction, no lo que apunta
+  });
+  await prueba('read_file con el nombre corto 8.3 de .env (ENV~1) se niega', async () => {
+    if (!fs.existsSync(path.join(PROY, 'ENV~1'))) { console.log('       (este disco no genera nombres 8.3: nada que probar)'); return; }
+    srv.nuevoTurno('chat');
+    const r = await h('read_file', { project: PROY, path: 'ENV~1' });
+    assert.ok(!r.ok && /claves/.test(r.text), r.text);
+    srv.nuevaGeneracion('chat'); srv.nuevoTurno('chat');
+  });
+
   console.log('\nProyectos y corridas');
   await prueba('create_project nunca reutiliza una carpeta', async () => {
     assert.ok(!D.PROYECTOS.startsWith(path.join(os.homedir(), 'og-proyectos')), 'la prueba no debe usar og-proyectos real');

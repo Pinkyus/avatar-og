@@ -244,6 +244,7 @@ function crearCerebro({ canal, estilo, log, traza = () => {}, espejo = true, mod
   let memoriaVista = 0;
   let modeloVisto = null;
   let diarioVisto = tamDiario();
+  let diarioAjeno = false;    // el diario del prompt de arranque trae algo con contenido ajeno
   let turno = null;
   let parado = false;
   let dormir = null;
@@ -276,6 +277,7 @@ function crearCerebro({ canal, estilo, log, traza = () => {}, espejo = true, mod
     const mcp = configMcp();
     const prompt = path.join(D.DATOS, `prompt-${canal}.md`);
     fs.writeFileSync(prompt, promptSistema(estilo, canal), 'utf8');
+    diarioAjeno = leerDiario().includes(MARCA_AJENO);
     modeloVisto = modelo();
     const args = ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose',
                   '--include-partial-messages', '--model', modeloVisto,
@@ -404,7 +406,8 @@ function crearCerebro({ canal, estilo, log, traza = () => {}, espejo = true, mod
       const contenido = nov.texto ? `[Mientras tanto, por otros canales:\n${nov.texto}]\n\n${texto}` : texto;
       parado = false;
       if (servidor) servidor.nuevoTurno(canal);
-      if (servidor && nov.texto.includes(MARCA_AJENO)) servidor.marcar(canal, 'lo hablado en otro canal');
+      if (servidor && (nov.texto.includes(MARCA_AJENO) || diarioAjeno)) servidor.marcar(canal, 'lo hablado en otro canal');
+      diarioAjeno = false;
       turno = {
         resolve, texto, partes: [], herramientas: [], alTexto: alTexto || (() => {}),
         timer: setTimeout(() => {
