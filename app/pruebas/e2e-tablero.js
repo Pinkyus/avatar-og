@@ -7,7 +7,7 @@
 // que los eventos bajan solos si ya estabas abajo.
 //
 //   ELECTRON_RUN_AS_NODE=1 electron.exe pruebas\e2e-tablero.js
-//   (OG_E2E_TAMANO=900x760 para otro tamano de ventana)
+//   (OG_E2E_TAMANO=900x760 para otro tamano de ventana; OG_E2E_SIN_BANDA=1 para capturas sin el veredicto encima)
 // El tablero vive en un iframe del panel (og.html): cada paso corre dentro del
 // iframe y el veredicto va al titulo de og.html (= titulo de la ventana).
 // Deja las capturas del panel en la carpeta que imprime (og-1.png, og-2.png ...).
@@ -76,6 +76,7 @@ const tarjeta = (n) => [...document.querySelectorAll('#inicio .tarjeta')].find((
 const medio = (e) => { e.scrollTop = (e.scrollHeight - e.clientHeight) / 2; return e.scrollTop; };
 const veredicto = (paso, ok, r) => { let b = document.getElementById('e2e'); if (!b) { b = document.createElement('div'); b.id = 'e2e';
   b.style.cssText = 'position:fixed;left:10px;bottom:10px;z-index:9;background:#000;color:#fff;padding:8px;font:13px Consolas;border:2px solid ' + (ok ? '#7bd389' : '#f06e5e'); document.body.append(b); }
+  ${process.env.OG_E2E_SIN_BANDA ? "b.style.display = 'none';" : ''}
   b.textContent = paso + (ok ? ' OK ' : ' MAL ') + JSON.stringify(r); marca(b.textContent); };
 // Los veredictos se acumulan en el titulo: ninguno se pierde entre dos lecturas
 const marca = (t) => { (window.__vs = window.__vs || []).push(t); const D = parent.document; D.title = D.title.split(' || ')[0] + ' || ' + window.__vs.join(' ;; '); };`;

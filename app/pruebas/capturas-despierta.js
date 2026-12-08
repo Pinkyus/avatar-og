@@ -8,7 +8,7 @@ const { spawn, spawnSync } = require('child_process');
 const APP = path.join(__dirname, '..');
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'og-cap-despierta-'));
 const SALIDA = process.argv[2] || path.join(dir, 'salida');
-for (const d of ['perfil', 'datos', 'bot', 'Inicio', 'cap', 'claude']) fs.mkdirSync(path.join(dir, d));
+for (const d of ['perfil', 'datos', 'bot', 'Inicio', 'cap', 'claude', 'proyectos']) fs.mkdirSync(path.join(dir, d));
 fs.mkdirSync(SALIDA, { recursive: true });
 fs.writeFileSync(path.join(dir, 'ajustes.json'), JSON.stringify({ escuchar: true }));   // viene apagado por defecto
 // 3 s de silencio, 16 kHz mono
@@ -17,7 +17,7 @@ wav.write('RIFF', 0); wav.writeUInt32LE(36 + n * 2, 4); wav.write('WAVEfmt ', 8)
 wav.writeUInt32LE(16000, 24); wav.writeUInt32LE(32000, 28); wav.writeUInt16LE(2, 32); wav.writeUInt16LE(16, 34); wav.write('data', 36); wav.writeUInt32LE(n * 2, 40);
 fs.writeFileSync(path.join(dir, 'silencio.wav'), wav);
 const e = { ...process.env, OG_PERFIL: path.join(dir, 'perfil'), OG_DATOS: path.join(dir, 'datos'), OG_BOT: path.join(dir, 'bot'), OG_INICIO: path.join(dir, 'Inicio'),
-  OG_CLAUDE: path.join(dir, 'claude'), OG_SIN_BOT: '1', OG_SIN_VIGILANTE: '1', OG_SIN_ARRANQUE: '1', OG_CEREBRO_FALSO: '1', OG_AJUSTES: path.join(dir, 'ajustes.json'),
+  OG_CLAUDE: path.join(dir, 'claude'), OG_PROYECTOS: path.join(dir, 'proyectos'), OG_SIN_BOT: '1', OG_SIN_VIGILANTE: '1', OG_SIN_ARRANQUE: '1', OG_CEREBRO_FALSO: '1', OG_AJUSTES: path.join(dir, 'ajustes.json'),
   OG_TRAZA: path.join(dir, 'og.log'), OG_CAPTURA: path.join(dir, 'cap'), OG_PRUEBA_ESPERA: '5000', OG_PRUEBA_DESPERTAR: '5000',
   OG_MODELOS: path.join(os.homedir(), '.og', 'modelos'), OG_OIDO_FUENTE: ';', OG_MIC_FALSO: path.join(dir, 'silencio.wav'),
   OG_PRUEBA_JS: JSON.stringify(['1', '1', '1', '1']) };

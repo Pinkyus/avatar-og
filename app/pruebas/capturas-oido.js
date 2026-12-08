@@ -13,10 +13,11 @@ const CERRAR = "document.getElementById('menu').classList.remove('abierto')";
 
 function lanzar(nombre, env, pasos, segundos) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'og-cap-' + nombre + '-'));
-  for (const d of ['perfil', 'datos', 'bot', 'Inicio', 'cap', 'modelos-vacio']) fs.mkdirSync(path.join(dir, d));
+  for (const d of ['perfil', 'datos', 'bot', 'Inicio', 'cap', 'modelos-vacio', 'claude', 'proyectos']) fs.mkdirSync(path.join(dir, d));
   fs.writeFileSync(path.join(dir, 'ajustes.json'), JSON.stringify({ escuchar: true })); // viene apagado por defecto
   const e = { ...process.env, OG_PERFIL: path.join(dir, 'perfil'), OG_DATOS: path.join(dir, 'datos'), OG_BOT: path.join(dir, 'bot'), OG_INICIO: path.join(dir, 'Inicio'),
     OG_SIN_BOT: '1', OG_SIN_VIGILANTE: '1', OG_SIN_ARRANQUE: '1', OG_CEREBRO_FALSO: '1', OG_AJUSTES: path.join(dir, 'ajustes.json'),
+    OG_CLAUDE: path.join(dir, 'claude'), OG_PROYECTOS: path.join(dir, 'proyectos'),   // el tablero sale en la captura: nada real
     OG_TRAZA: path.join(dir, 'og.log'), OG_CAPTURA: path.join(dir, 'cap'), OG_PRUEBA_ESPERA: '2500',
     OG_MODELOS: path.join(os.homedir(), '.og', 'modelos'), OG_OIDO_FUENTE: ';', OG_PRUEBA_JS: JSON.stringify(pasos), ...env };
   for (const k of Object.keys(env)) if (env[k] === '@vacio') e[k] = path.join(dir, 'modelos-vacio');
