@@ -10,7 +10,7 @@ const assert = require('assert');
 const html = fs.readFileSync(path.join(__dirname, '..', 'tablero.html'), 'utf8');
 const m = html.match(/\/\/ <puras>[^\n]*\n([\s\S]*?)\/\/ <\/puras>/);
 assert.ok(m, 'tablero.html no tiene el bloque <puras>');
-const { estaAbajo, huella, claves, atencion, agrupar, resultadoDe, misma } = new Function(m[1] + '; return { estaAbajo, huella, claves, atencion, agrupar, resultadoDe, misma };')();
+const { estaAbajo, huella, claves, atencion, agrupar, resultadoDe, misma, pasa } = new Function(m[1] + '; return { estaAbajo, huella, claves, atencion, agrupar, resultadoDe, misma, pasa };')();
 
 let ok = 0, mal = 0;
 function prueba(nombre, fn) {
@@ -89,6 +89,28 @@ prueba('revisada: sale de la tarjeta y va al historial', () => {
   const g = agrupar(base(), ['b'], AHORA);
   assert.ok(!g.tarjetas.some((x) => x.corridas.some((c) => c.id === 'b')));
   assert.ok(g.historial.some((c) => c.id === 'b'));
+});
+prueba('archivo: terminada y revisada, cancelada o de hace mas de 3 dias van al historial', () => {
+  const h = agrupar(base(), ['b'], AHORA).historial.map((c) => c.id).sort();
+  assert.deepStrictEqual(h, ['b', 'e', 'f']);
+});
+prueba('filtro trabajando: solo las activas; sin otros proyectos', () => {
+  const g = agrupar(base(), [], AHORA, 'trabajando');
+  assert.deepStrictEqual(g.tarjetas.map((x) => [x.p.nombre, x.corridas.map((c) => c.id)]), [['taller', ['a']]]);
+  assert.deepStrictEqual(g.sueltas.map((c) => c.id), ['d']);
+  assert.deepStrictEqual(g.otros, []);
+  assert.deepStrictEqual(g.historial, []);
+});
+prueba('filtro: la tarjeta guarda su estado real aunque el filtro esconda la corrida que lo causa', () => {
+  const g = agrupar(base(), [], AHORA, 'trabajando');
+  assert.strictEqual(g.tarjetas[0].estado, 'necesita_a_davis');
+});
+prueba('filtro por revisar y terminadas', () => {
+  const r = agrupar(base(), [], AHORA, 'revisar');
+  assert.deepStrictEqual(r.tarjetas.map((x) => x.p.nombre + ':' + x.corridas.map((c) => c.id)), ['taller:c', 'huerto:b']);
+  const t = agrupar(base(), [], AHORA, 'terminadas');
+  assert.deepStrictEqual(t.historial.map((c) => c.id), ['e', 'f']);
+  assert.ok(pasa({ estado: 'cancelada' }, 'terminadas', [], AHORA) && !pasa({ estado: 'corriendo' }, 'terminadas', [], AHORA));
 });
 prueba('resultado: el error, si no lo ultimo que dijo al terminar', () => {
   assert.strictEqual(resultadoDe({ estado: 'fallo', error: 'se cayo' }, [{ t: 'fin', v: 'listo' }]), 'se cayo');

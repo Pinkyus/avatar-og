@@ -87,7 +87,18 @@
   @keyframes avanza { from { transform: translateX(-100%); } to { transform: translateX(300%); } }
   @media (prefers-reduced-motion: reduce) { .avance.indet i { animation: none; width: 100%; opacity: .45; } }
   button.volver { margin-bottom: 12px; }
-  nav button:focus-visible, .fila:focus-visible, button.acc:focus-visible, .cab:focus-visible { outline: 2px solid rgba(var(--azul), .8); outline-offset: 1px; }
+  /* filtros por estado y lo plegado (historial, otros proyectos) */
+  .filtros { display: flex; gap: 6px; flex-wrap: wrap; margin: -2px 0 12px; }
+  .filtros button { border: 1px solid var(--borde); background: none; color: var(--tenue); border-radius: 13px; padding: 3px 11px; font: inherit; font-size: 12px; cursor: pointer; }
+  .filtros button:hover { color: var(--texto); background: rgba(var(--azul), .07); }
+  .filtros button[aria-pressed="true"] { color: #fff; background: rgba(var(--azul), .16); border-color: rgba(var(--azul), .45); }
+  details.plegado { background: var(--panel); border: 1px solid var(--borde); border-radius: 12px; padding: 4px; margin-bottom: 14px; }
+  details.plegado > summary { font-size: 12px; padding: 8px 10px; color: var(--tenue); font-weight: 600; cursor: pointer; list-style: none; border-radius: 9px; }
+  details.plegado > summary:hover { background: rgba(var(--azul), .06); }
+  details.plegado > summary::-webkit-details-marker { display: none; }
+  details.plegado > summary::before { content: '▸'; display: inline-block; width: 14px; }
+  details.plegado[open] > summary::before { content: '▾'; }
+  nav button:focus-visible, .fila:focus-visible, button.acc:focus-visible, .cab:focus-visible, .filtros button:focus-visible, summary:focus-visible { outline: 2px solid rgba(var(--azul), .8); outline-offset: 1px; }
   .embebido header .marca { display: none; }   /* dentro del panel de og la marca ya esta en su barra */
   @media (max-width: 760px) {   /* panel angosto: la lista cede espacio al detalle */
     .izq { width: 42%; min-width: 220px; } .kv { grid-template-columns: 96px 1fr; } header { gap: 10px; } nav button { padding: 7px 9px; }
@@ -133,7 +144,7 @@ let datos = null;
 // Las corridas terminadas que Davis ya abrio: dejan de pedir atencion (se guardan en el perfil de og)
 const REVISADAS = 'og-revisadas';
 const leerRevisadas = () => { try { const l = JSON.parse(localStorage.getItem(REVISADAS)); return Array.isArray(l) ? l : []; } catch { return []; } };
-const sel = { sesiones: null, memoria: null, specs: null, detalle: null, ctx: null, revisadas: leerRevisadas() };
+const sel = { sesiones: null, memoria: null, specs: null, detalle: null, ctx: null, revisadas: leerRevisadas(), filtro: 'todas', historial: false, otros: false };
 const pill = (e) => el('span', 'pill p-' + e, ETQ[e] || e);
 function hace(ms) {
   if (!ms) return '';
@@ -189,22 +200,33 @@ function atencion(d, rev, ahora) {
     out.push({ tipo: 'spec', id: s.ruta + '|' + s.rel, urgente: false, texto: `spec ${ETQ[s.estado] || s.estado} · ${s.proyecto}` });
   return out.sort((a, b) => b.urgente - a.urgente);
 }
+// Filtros por estado de las corridas
+const FILTROS = { todas: 'Todas', trabajando: 'Trabajando', revisar: 'Por revisar', terminadas: 'Terminadas' };
+function pasa(c, filtro, rev, ahora) {
+  if (filtro === 'trabajando') return ACTIVA.includes(c.estado);
+  if (filtro === 'revisar') return porRevisar(c, rev, ahora);
+  if (filtro === 'terminadas') return FINAL.includes(c.estado);
+  return true;
+}
 // Proyectos al centro: cada uno con sus corridas a la vista (activas y por revisar); las sin proyecto, "sueltas".
-// Lo demas va al historial. Un proyecto sin nada que mostrar queda en "otros".
-function agrupar(d, rev, ahora) {
+// Lo terminado y revisado (o cancelado, o de hace mas de 3 dias) se archiva solo en el historial.
+// Un proyecto sin nada que mostrar queda en "otros". Con un filtro solo quedan las corridas que pasan.
+function agrupar(d, rev, ahora, filtro = 'todas') {
   const aLaVista = (c) => ACTIVA.includes(c.estado) || porRevisar(c, rev, ahora);
+  const ok = (c) => pasa(c, filtro, rev, ahora);
   const vista = d.corridas.filter(aLaVista);
-  const historial = d.corridas.filter((c) => !aLaVista(c));
+  const historial = d.corridas.filter((c) => !aLaVista(c) && ok(c));
   const tarjetas = [], otros = [];
   for (const p of d.proyectos) {
-    const corridas = vista.filter((c) => misma(c.ruta, p.ruta));
+    const todas = vista.filter((c) => misma(c.ruta, p.ruta)), corridas = todas.filter(ok);
     const specs = d.specs.filter((s) => misma(s.ruta, p.ruta) && s.estado !== 'aprobada').length;
-    const estado = p.necesitan || corridas.some((c) => !ACTIVA.includes(c.estado) && c.estado !== 'terminada') ? 'necesita_a_davis'
-      : corridas.some((c) => ACTIVA.includes(c.estado)) ? 'trabajando' : specs ? 'pendiente' : corridas.length ? 'terminada' : 'inactiva';
-    if (corridas.length || p.sesiones || specs || (p.progreso && p.progreso.hechas < p.progreso.total)) tarjetas.push({ p, corridas, estado });
+    const estado = p.necesitan || todas.some((c) => !ACTIVA.includes(c.estado) && c.estado !== 'terminada') ? 'necesita_a_davis'
+      : todas.some((c) => ACTIVA.includes(c.estado)) ? 'trabajando' : specs ? 'pendiente' : todas.length ? 'terminada' : 'inactiva';
+    if (filtro !== 'todas') { if (corridas.length) tarjetas.push({ p, corridas, estado }); }
+    else if (corridas.length || p.sesiones || specs || (p.progreso && p.progreso.hechas < p.progreso.total)) tarjetas.push({ p, corridas, estado });
     else otros.push(p);
   }
-  const sueltas = vista.filter((c) => !d.proyectos.some((p) => misma(c.ruta, p.ruta)));
+  const sueltas = vista.filter((c) => ok(c) && !d.proyectos.some((p) => misma(c.ruta, p.ruta)));
   return { tarjetas, otros, sueltas, historial };
 }
 // Lo que dejo la corrida: su error, o lo ultimo que dijo al terminar
@@ -255,17 +277,35 @@ function tarjetaProyecto(p, corridas, estado) {
   t.append(...corridas.map((c) => filaCorrida(c, p)));
   return t;
 }
+// Una seccion plegable que recuerda si Davis la abrio (sel[clave])
+function plegado(clave, titulo, filas) {
+  const d = el('details', 'plegado ' + clave);
+  d.open = !!sel[clave];
+  d.append(el('summary', '', titulo), ...(filas.length ? filas : [el('div', 'vacio', 'Nada por aqui.')]));
+  d.ontoggle = () => { sel[clave] = d.open; };
+  return d;
+}
 function pintarInicio() {
   const raiz = limpiar($('inicio'));
-  const g = agrupar(datos, sel.revisadas, Date.now());
+  const ahora = Date.now();
+  const g = agrupar(datos, sel.revisadas, ahora, sel.filtro);
   raiz.append(el('h2', '', 'Proyectos'));
+  const fs = el('div', 'filtros'); fs.setAttribute('role', 'group'); fs.setAttribute('aria-label', 'Filtrar corridas por estado');
+  for (const [k, t] of Object.entries(FILTROS)) {
+    const n = k === 'todas' ? 0 : datos.corridas.filter((c) => pasa(c, k, sel.revisadas, ahora)).length;
+    const b = el('button', '', n ? `${t} (${n})` : t);
+    b.setAttribute('aria-pressed', String(sel.filtro === k));
+    b.onclick = () => { sel.filtro = k; pintar('inicio'); };
+    fs.append(b);
+  }
+  raiz.append(fs);
   const grid = el('div', 'tarjetas');
   for (const { p, corridas, estado } of g.tarjetas) grid.append(tarjetaProyecto(p, corridas, estado));
   if (g.sueltas.length) grid.append(tarjetaProyecto(null, g.sueltas, ''));
   if (grid.children.length) raiz.append(grid);
-  else raiz.append(el('div', 'vacio', 'Nada en marcha. og lanza corridas desde el chat o la llamada ("lanza una corrida en...").'));
-  if (g.otros.length) raiz.append(panel(`Otros proyectos (${g.otros.length})`, g.otros.map((p) => fila(p.nombre, corto(p.ruta), hace(p.ultimo), null, () => abrirProyecto(p), elegido('proyecto', p.ruta)))));
-  raiz.append(panel('Historial', g.historial.slice(0, 50).map((c) => filaCorrida(c, null))));
+  else raiz.append(el('div', 'vacio', sel.filtro === 'todas' ? 'Nada en marcha. og lanza corridas desde el chat o la llamada ("lanza una corrida en...").' : 'Ninguna corrida a la vista con ese filtro.'));
+  if (g.otros.length) raiz.append(plegado('otros', `Otros proyectos (${g.otros.length})`, g.otros.map((p) => fila(p.nombre, corto(p.ruta), hace(p.ultimo), null, () => abrirProyecto(p), elegido('proyecto', p.ruta)))));
+  raiz.append(plegado('historial', `Historial (${g.historial.length})`, g.historial.slice(0, 50).map((c) => filaCorrida(c, null))));
 }
 
 // ───────────── Detalle: actividad y resultado, con volver ─────────────

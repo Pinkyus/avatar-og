@@ -83,10 +83,11 @@ const PASOS = [
   // 0) inicio: franja con lo que pide atencion; proyectos con sus corridas; sueltas; historial
   `(async () => { ${PRE}
     await d(1500);
-    const taller = tarjeta('taller-demo'), hist = [...document.querySelectorAll('#inicio .panel')].find((p) => p.firstChild.textContent === 'Historial');
+    const taller = tarjeta('taller-demo'), hist = document.querySelector('#inicio details.historial');
     const r = { tarjetas: nombres(), franja: franja(), corridaTaller: !!(taller && taller.querySelector('.fila .avance')), historial: hist ? hist.querySelectorAll('.fila').length : -1,
       sueltaAdentro: !!(tarjeta('sueltas') && tarjeta('sueltas').textContent.includes('notas-sueltas')) };
-    veredicto('P0', [...r.tarjetas].sort().join() === 'huerto-demo,sueltas,taller-demo' && r.corridaTaller && r.sueltaAdentro && r.historial === 1 &&
+    r.plegado = !hist.open && !document.querySelector('#inicio details.otros').open;
+    veredicto('P0', [...r.tarjetas].sort().join() === 'huerto-demo,sueltas,taller-demo' && r.corridaTaller && r.sueltaAdentro && r.historial === 1 && r.plegado &&
       ['Necesita tu atencion · 3', 'permiso pendiente · Arreglar el horno', 'termino, sin revisar · corrida en huerto-demo', 'spec sin aprobar · huerto-demo'].every((t) => r.franja.includes(t)), r);
   })()`,
   // 1) se abre el detalle de la corrida: encargo y eventos a la mitad; pasan ~3 refrescos con datos y eventos nuevos
@@ -132,7 +133,7 @@ const PASOS = [
     [...parent.document.querySelectorAll('#atencion .item')].find((b) => b.textContent.includes('sin revisar')).click(); await d(300);
     const enDetalle = actual === 'detalle' && document.querySelector('#detalle-det h1').textContent;
     document.querySelector('#detalle-det button.volver').click(); await d(4500);
-    const hist = [...document.querySelectorAll('#inicio .panel')].find((p) => p.firstChild.textContent === 'Historial');
+    const hist = document.querySelector('#inicio details.historial');
     const r = { enDetalle, actual, franja: franja(), huerto: tarjeta('huerto-demo') && tarjeta('huerto-demo').querySelectorAll('.fila').length, historial: hist.querySelectorAll('.fila').length };
     veredicto('P5', r.enDetalle === 'Corrida en huerto-demo' && r.actual === 'inicio' && !r.franja.includes('sin revisar') && r.huerto === 0 && r.historial === 3, r);   // la vieja, la de huerto y la que fallo en P4
   })()`,
@@ -149,6 +150,18 @@ const PASOS = [
     D.getElementById('btnSoltar').click(); await d(300);
     const r = { chip, respondio, marcada, despues: sobre(), ctx: sel.ctx, marcadaDespues: !!document.querySelector('#inicio .tarjeta.sel') };
     veredicto('P6', r.chip === 'sobre: huerto-demo' && r.respondio && r.marcada && r.despues === '' && r.ctx === null && !r.marcadaDespues, r);
+  })()`,
+  // 7) filtros por estado y el historial plegado, que sigue abierto tras un refresco si Davis lo abrio
+  `(async () => { ${PRE}
+    const filtro = (t) => [...document.querySelectorAll('#inicio .filtros button')].find((b) => b.textContent.startsWith(t));
+    filtro('Trabajando').click(); await d(200);
+    const trabajando = nombres();
+    filtro('Terminadas').click(); await d(200);
+    const terminadas = { tarjetas: nombres(), historial: document.querySelectorAll('#inicio details.historial .fila').length };
+    filtro('Todas').click(); await d(200);
+    document.querySelector('#inicio details.historial summary').click(); await d(4500);
+    const r = { trabajando, terminadas, todas: nombres().length, abierto: document.querySelector('#inicio details.historial').open };
+    veredicto('P7', r.trabajando.join() === 'sueltas' && r.terminadas.tarjetas.length === 0 && r.terminadas.historial === 3 && r.todas === 3 && r.abierto, r);
   })()`,
 ];
 
