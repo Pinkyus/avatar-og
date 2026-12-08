@@ -107,6 +107,7 @@ function crearVentana() {
   win.webContents.on('did-finish-load', () => {
     enviar({ tipo: 'volumen', valor: ajustes.volumen });
     enviar({ tipo: 'visible', valor: win.isVisible() });   // con --fondo nace escondida: el tablero no sondea
+    enviar({ tipo: 'critico', activo: critico.activo() });   // el chip sobrevive a recargar la pagina
     actualizarBandeja();
   });
   win.once('ready-to-show', () => { if (!FONDO || process.env.OG_CAPTURA_VISIBLE) win.show(); });
