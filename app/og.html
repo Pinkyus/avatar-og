@@ -329,6 +329,7 @@ function tarjetaSpec(t) {
     det.append(sum, el('div', 'cuerpo', s.cuerpo));
     d.append(det);
   }
+  if (t.nota) d.append(el('div', 'cuerpo', t.nota));
   const pie = el('div', 'pie');
   const comentar = el('button', '', 'Comentar una seccion');
   comentar.onclick = () => { caja.value = 'Sobre la seccion '; caja.focus(); };
@@ -336,8 +337,8 @@ function tarjetaSpec(t) {
   aprobar.disabled = t.estado === 'aprobada';
   aprobar.onclick = async () => {
     aprobar.disabled = true;
-    const r = await og.aprobarSpec(t.ruta, t.rel);
-    if (!r.ok) { aprobar.disabled = false; aprobar.textContent = 'No se pudo'; }
+    const r = await og.aprobarSpec(t.ruta, t.rel, t.sha256);
+    if (!r.ok) { aprobar.disabled = false; aprobar.textContent = /cambio/.test(r.error || '') ? 'Cambio: revisala' : 'No se pudo'; }
   };
   pie.append(comentar, aprobar);
   d.append(pie);

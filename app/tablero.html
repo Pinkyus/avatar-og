@@ -288,8 +288,9 @@ function pintarSpecs() {
   if (!s) { det.append(el('div', 'vacio', 'No hay specs todavia. og escribe una cuando acuerdan construir algo (draft_spec).')); return; }
   det.append(el('h1', '', s.secciones[0].titulo || s.rel), el('div', 'sub', `${s.proyecto} · ${s.rel}`));
   const barra = el('div'); barra.append(pill(s.estado), document.createTextNode('  '));
-  if (s.estado !== 'aprobada') { const b = el('button', 'acc', 'Aprobar'); b.onclick = async () => { b.disabled = true; b.disabled = !!(await tablero.aprobar(s.ruta, s.rel).catch(() => false)); }; barra.append(b); }
+  if (s.estado !== 'aprobada') { const b = el('button', 'acc', 'Aprobar'); b.onclick = async () => { b.disabled = true; b.disabled = !!(await tablero.aprobar(s.ruta, s.rel, s.sha256).catch(() => false)); }; barra.append(b); }
   det.append(barra);
+  if (s.nota) det.append(el('div', 'sub', s.nota));
   if (s.secciones[0].cuerpo.replace(/^#.*$/m, '').trim()) det.append(el('div', 'bloque', s.secciones[0].cuerpo.replace(/^#.*$/m, '').trim()));
   for (const x of s.secciones.filter((y) => y.n > 0)) {
     const d = el('div', 'seccion'); const h = el('h4'); h.append(el('span', '', String(x.n)), document.createTextNode(x.titulo));

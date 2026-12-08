@@ -68,10 +68,17 @@ function estadoDoc(abs) {
   return a.sha256 === sha(texto) ? 'aprobada' : 'reemplazada';
 }
 // Solo la llama main.js desde el boton Aprobar (IPC). Ninguna herramienta del cerebro.
-function aprobar(abs) {
+// shaVisto: la huella del texto que mostraba la tarjeta. Si el archivo cambio desde
+// entonces, Davis aprobaria algo que no vio: se niega. (Esto reemplaza el freno
+// "spec_recien_escrita": el modelo ya no aprueba, y lo aprobado es lo que se vio.)
+function aprobar(ruta, rel, shaVisto) {
   if (!deps.clave) throw new Error('sin clave de aprobaciones');
+  const abs = path.resolve(String(ruta || ''), String(rel || ''));
+  if (!specsDe(ruta).some((s) => mismaRuta(s.abs, abs))) throw new Error('eso no es una spec del proyecto');
   const huella = sha(fs.readFileSync(abs, 'utf8'));
+  if (!shaVisto || huella !== shaVisto) throw new Error('la spec cambio; revisala de nuevo');
   fs.writeFileSync(archivoAprob(abs), JSON.stringify({ sha256: huella, firma: firma(abs, huella), aprobada: new Date().toISOString(), por: 'Davis' }, null, 2));
+  return abs;
 }
 // La clave vive en el perfil de Electron (userData), nunca en el proyecto ni en ~/.og.
 // Con safeStorage (DPAPI) se guarda cifrada; si no hay, en claro (se nota en el nombre).
@@ -111,7 +118,11 @@ function documento(p, rel) {
 // Lo que se manda a la ventana para dibujar la spec
 function vistaSpec(p, doc) {
   const texto = fs.readFileSync(doc.abs, 'utf8');
-  return { tipo: 'spec', proyecto: p.nombre, ruta: p.ruta, rel: doc.rel, estado: estadoDoc(doc.abs), secciones: secciones(texto) };
+  const estado = estadoDoc(doc.abs);
+  let vieja = false;   // aprobacion sin firma: de antes del cambio de seguridad
+  if (estado === 'pendiente') { try { vieja = !JSON.parse(fs.readFileSync(archivoAprob(doc.abs), 'utf8')).firma; } catch {} }
+  return { tipo: 'spec', proyecto: p.nombre, ruta: p.ruta, rel: doc.rel, estado, sha256: sha(texto), secciones: secciones(texto),
+    ...(vieja ? { nota: 'Aprobacion de antes del cambio de seguridad: apruebala de nuevo con el boton.' } : {}) };
 }
 
 // ─────────── herramientas ───────────

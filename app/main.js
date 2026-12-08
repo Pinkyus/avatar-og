@@ -357,11 +357,9 @@ ipcMain.handle('chat-preguntar', async (_e, texto) => {
 ipcMain.on('chat-nueva', () => cerebroChat.nuevaConversacion());
 
 // Tarjetas: elegir una opcion o aprobar la spec desde la ventana
-ipcMain.handle('aprobar-spec', (_e, { ruta, rel }) => {
+ipcMain.handle('aprobar-spec', (_e, { ruta, rel, sha256 }) => {
   try {
-    if (!proyectos.dentroDe(ruta, rel)) return { ok: false };
-    const abs = path.resolve(ruta, rel);
-    builds.aprobar(abs);
+    const abs = builds.aprobar(ruta, rel, sha256);
     const vista = builds.vistaSpec({ nombre: path.basename(ruta), ruta }, { abs, rel });
     enviar({ tipo: 'tarjeta', tarjeta: vista });
     alTablero();
@@ -721,9 +719,9 @@ ipcMain.handle('tablero-abrir', (_e, ruta) => {
   shell.openPath(ruta);
   return true;
 });
-ipcMain.handle('tablero-aprobar', (_e, { ruta, rel }) => {
-  if (!proyectos.dentroDe(ruta, rel)) return false;
-  builds.aprobar(path.resolve(ruta, rel)); alTablero(); return true;
+ipcMain.handle('tablero-aprobar', (_e, { ruta, rel, sha256 }) => {
+  try { builds.aprobar(ruta, rel, sha256); } catch (e) { traza('tablero-aprobar: ' + e.message); alTablero(); return false; }
+  alTablero(); return true;
 });
 
 // Tokens por proyecto en los ultimos 7 dias, leidos de los transcripts de

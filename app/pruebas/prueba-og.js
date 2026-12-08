@@ -31,6 +31,9 @@ const { crearCortador, esParar, esEmpezarDeCero } = require(path.join(APP, 'cere
 const { NOMBRES } = require(path.join(APP, 'herramientas', 'catalogo'));
 const CLAVE = require('crypto').randomBytes(32);   // en og la pone main.js desde el perfil de Electron
 builds.configurar({ clave: CLAVE });
+// El boton de Davis: aprueba la huella de lo que la tarjeta muestra
+const vista = (rel) => builds.vistaSpec({ nombre: 'proyecto-prueba', ruta: PROY }, { abs: path.join(PROY, rel), rel });
+const comoDavis = (rel) => builds.aprobar(PROY, rel, vista(rel).sha256);
 
 let ok = 0, mal = 0;
 async function prueba(nombre, fn) {
@@ -182,15 +185,36 @@ fs.writeFileSync(path.join(PROY, '.env'), 'CLAVE=secreta\n');
     fs.writeFileSync(aprob, JSON.stringify({ sha256: huella, firma: 'f'.repeat(64) }));
     assert.strictEqual(builds.estadoDoc(abs), 'pendiente');
     // firmada con OTRA clave (la que adivinaria quien no lee el perfil de Electron)
-    builds.configurar({ clave: Buffer.alloc(32) }); builds.aprobar(abs); builds.configurar({ clave: CLAVE });
+    builds.configurar({ clave: Buffer.alloc(32) }); comoDavis(rel); builds.configurar({ clave: CLAVE });
     assert.strictEqual(builds.estadoDoc(abs), 'pendiente');
     const r = await h('start_build', { project: PROY, model: 'sonnet' });
     assert.ok(!r.ok && /no aprueba|todavia/.test(r.text), r.text);
     fs.rmSync(aprob);
   });
   await prueba('aprobacion valida (boton de Davis) pasa', async () => {
-    builds.aprobar(path.join(PROY, rel));
+    comoDavis(rel);
     assert.strictEqual(builds.estadoDoc(path.join(PROY, rel)), 'aprobada');
+  });
+  await prueba('aprobar lo que la tarjeta no mostro (la spec cambio despues) se niega', async () => {
+    const abs = path.join(PROY, rel);
+    const visto = vista(rel).sha256;
+    const antes = fs.readFileSync(abs, 'utf8');
+    fs.writeFileSync(abs, antes + '\n## Extra\nAlgo que Davis no vio.\n');
+    assert.throws(() => builds.aprobar(PROY, rel, visto), /cambio/);
+    assert.throws(() => builds.aprobar(PROY, rel), /cambio/);
+    fs.writeFileSync(abs, antes);
+  });
+  await prueba('el IPC de aprobar solo acepta specs del proyecto (no README ni rutas de fuera)', async () => {
+    for (const r of ['README.md', '..\\fuera.md', path.join(PROY, 'demo.py')]) assert.throws(() => builds.aprobar(PROY, r, 'x'), /no es una spec/, r);
+  });
+  await prueba('una aprobacion vieja sin firma avisa que hay que aprobar de nuevo', async () => {
+    const abs = path.join(PROY, rel), f = abs.replace(/\.md$/i, '') + '.aprobacion.json';
+    const buena = fs.readFileSync(f, 'utf8');
+    fs.writeFileSync(f, JSON.stringify({ sha256: vista(rel).sha256, por: 'Davis' }));
+    const v = vista(rel);
+    assert.ok(v.estado === 'pendiente' && /antes del cambio de seguridad/.test(v.nota), JSON.stringify(v.nota));
+    fs.writeFileSync(f, buena);
+    assert.ok(!vista(rel).nota);
   });
   await prueba('copiar una aprobacion valida a otra spec no la aprueba', async () => {
     const abs = path.join(PROY, rel);
@@ -264,7 +288,7 @@ fs.writeFileSync(path.join(PROY, '.env'), 'CLAVE=secreta\n');
   });
   await prueba('resume con una corrida viva en el proyecto se niega', async () => {
     srv.nuevoTurno('chat');
-    builds.aprobar(path.join(PROY, rel));   // el boton de Davis
+    comoDavis(rel);   // el boton de Davis
     const viva = { ...previo, id: 'build-vivo', estado: 'corriendo', sesion: null, creada: '2025-12-31T00:00:00.000Z' };
     registro(viva);
     const { r } = await retomar();
