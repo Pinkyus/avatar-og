@@ -511,6 +511,13 @@ fs.writeFileSync(path.join(PROY, '.env'), 'CLAVE=secreta\n');
     }
     srv.origen('voz', null);
   });
+  await prueba('diario: Telegram y lo marcado cuentan como ajeno; chat y voz de og, no', async () => {
+    const { traeAjeno, MARCA_AJENO } = require(path.join(APP, 'cerebro'));
+    assert.ok(traeAjeno('[1/1 10:00] Davis (telegram): reenviado de alguien\n[1/1 10:00] og: ok'));
+    assert.ok(traeAjeno('[1/1 10:00] Davis (chat): hola\n[1/1 10:00] ' + MARCA_AJENO + ' leido'));
+    assert.ok(!traeAjeno('[1/1 10:00] Davis (chat): hola\n[1/1 10:00] og: hola\n[1/1 10:01] Davis (voz): que hora es\n[1/1 10:01] og: las diez'));
+    assert.ok(!traeAjeno(''));
+  });
   await prueba('freno: frases enteras, no "para el lunes"', async () => {
     for (const s of ['Para.', '¡Pará!', 'espera', 'No.', 'cancela', 'Cállate']) assert.ok(esParar(s), s);
     for (const s of ['para el lunes', 'no se', 'espera que te cuento algo largo']) assert.ok(!esParar(s), s);
