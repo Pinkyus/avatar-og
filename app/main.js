@@ -7,7 +7,7 @@
 //   tablero.html             el tablero dentro del panel: corridas, sesiones, memoria, specs, proyectos, uso
 //   cerebro.js               un claude.exe vivo por canal (chat, voz)
 //   llamada.js + oido/voz.py la llamada: Whisper -> cerebro -> frases -> edge-tts
-//   herramientas/            las 34 herramientas, el servidor MCP y el freno de contenido ajeno
+//   herramientas/            las 35 herramientas, el servidor MCP y el freno de contenido ajeno
 //   oido.py + despertar.js   "Oye og": el oido escucha el microfono y despierta a og
 //   interrumpir.js           hablarle encima a og: se calla y escucha
 //

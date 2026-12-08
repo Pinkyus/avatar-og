@@ -19,6 +19,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const D = require('./datos');
+const critico = require('./herramientas/critico');
 
 const BOT = D.BOT;
 const MEMORIA = D.MEMORIA_INDICE;
@@ -215,6 +216,8 @@ function promptSistema(estilo, canal) {
     '', 'Si un mensaje de Davis empieza con "[Mientras tanto, por otros canales: ...]", eso NO lo escribio el ahora:',
     'es lo que se hablo por Telegram u otro canal desde tu ultimo turno. Tomalo como contexto y responde a lo que viene despues.',
   );
+  const modo = critico.seccionPrompt();
+  if (modo) partes.push('', modo);
   return partes.join('\n');
 }
 
@@ -243,6 +246,7 @@ function crearCerebro({ canal, estilo, log, traza = () => {}, espejo = true, mod
   let proc = null;
   let memoriaVista = 0;
   let modeloVisto = null;
+  let criticoVisto = false;
   let diarioVisto = tamDiario();
   let turno = null;
   let parado = false;
@@ -277,6 +281,7 @@ function crearCerebro({ canal, estilo, log, traza = () => {}, espejo = true, mod
     const prompt = path.join(D.DATOS, `prompt-${canal}.md`);
     fs.writeFileSync(prompt, promptSistema(estilo, canal), 'utf8');
     modeloVisto = modelo();
+    criticoVisto = critico.activo();
     const args = ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose',
                   '--include-partial-messages', '--model', modeloVisto,
                   '--setting-sources', 'project', '--strict-mcp-config', '--mcp-config', mcp.archivo,
@@ -396,6 +401,8 @@ function crearCerebro({ canal, estilo, log, traza = () => {}, espejo = true, mod
       // memoria.md o el modelo cambiaron: se reinicia retomando la misma sesion
       if (proc && mtime(MEMORIA) !== memoriaVista) cerrar('memoria cambio');
       if (proc && modelo() !== modeloVisto) cerrar('cambio de modelo');
+      // el modo critico va en el prompt de sistema: se retoma la sesion con el prompt nuevo
+      if (proc && critico.activo() !== criticoVisto) cerrar('modo critico');
       if (!arrancar()) {
         return resolve('No encuentro mi cerebro, el programa de Claude. Revisa que la app de Claude este instalada.');
       }
@@ -514,4 +521,4 @@ function esEmpezarDeCero(texto) {
   return /^(og )?(empezar|empieza|empecemos|partir|parte|partamos) de (cero|nuevo)$/.test(t) || t === 'empezar de cero og';
 }
 
-module.exports = { crearCerebro, crearCortador, esParar, esEmpezarDeCero, leerDiario, anotarDiario, novedadesDiario, espejoTelegram, buscarClaude, entornoLimpio, DIARIO, MARCA_AJENO };
+module.exports = { crearCerebro, promptSistema,crearCortador, esParar, esEmpezarDeCero, leerDiario, anotarDiario, novedadesDiario, espejoTelegram, buscarClaude, entornoLimpio, DIARIO, MARCA_AJENO };

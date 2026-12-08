@@ -266,6 +266,14 @@ const HERRAMIENTAS = [
     inputSchema: obj({ text: str('La nota.'), reason: str('Opcional: por que la escribes ahora.') }, ['text']),
   },
 
+  // ───────────── modo critico ─────────────
+  {
+    name: 'critic_log',
+    description: 'Solo en modo critico, al cerrar: agrega la retro (paso 6 de la skill) al final de la bitacora del ' +
+      'critico, que es de Davis. ANTES dile que la vas a guardar. Se prepara y sale en unos segundos si no la cancela.',
+    inputSchema: obj({ entry: str('La entrada completa, con el formato de la skill (## AAAA-MM-DD · tema ...).') }, ['entry']),
+  },
+
   // ───────────── otros ─────────────
   {
     name: 'usage_status',

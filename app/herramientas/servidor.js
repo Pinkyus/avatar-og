@@ -23,7 +23,7 @@ const crypto = require('crypto');
 const D = require('../datos');
 const { NOMBRES } = require('./catalogo');
 
-const MODULOS = ['memoria', 'codigo', 'web', 'pantalla', 'uso', 'conexiones', 'sesiones', 'corridas', 'builds'];
+const MODULOS = ['memoria', 'codigo', 'web', 'pantalla', 'uso', 'conexiones', 'sesiones', 'corridas', 'builds', 'critico'];
 const HANDLERS = {};
 for (const m of MODULOS) Object.assign(HANDLERS, require('./' + m).handlers);
 
@@ -41,7 +41,7 @@ const CONTAMINAN_CLI = { WebSearch: 'una busqueda web', WebFetch: 'una pagina we
 // Las que actuan. answer_dialog es una sola tecla: no lleva texto de nadie, y
 // negarla romperia el flujo mas comun (como TAINT_EXEMPT_ACTING en JARVIS).
 const ACTUAN = new Set(['steer_session', 'spawn_run', 'start_build', 'run_command', 'draft_spec', 'create_project',
-  'enable_session_inbox', 'approve_document', 'cancel_run', 'remember', 'project_note', 'write_journal']);
+  'enable_session_inbox', 'approve_document', 'cancel_run', 'remember', 'project_note', 'write_journal', 'critic_log']);
 const EXENTAS = new Set(['answer_dialog']);
 const ESCRIBEN_MEMORIA = new Set(['remember', 'project_note', 'write_journal']);
 
