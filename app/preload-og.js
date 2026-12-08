@@ -7,7 +7,7 @@ contextBridge.exposeInMainWorld('og', {
 
   // chat escrito
   historial: () => ipcRenderer.invoke('chat-historial'),
-  preguntar: (texto) => ipcRenderer.invoke('chat-preguntar', texto),
+  preguntar: (texto, sobre) => ipcRenderer.invoke('chat-preguntar', texto, sobre),   // sobre: lo elegido en el tablero {tipo, id}
   nuevaConversacion: () => ipcRenderer.send('chat-nueva'),
 
   // llamada

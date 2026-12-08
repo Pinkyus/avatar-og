@@ -109,6 +109,14 @@
   .msg code { font-family: Consolas, monospace; font-size: 12.5px; background: rgba(var(--azul), 0.12); border-radius: 4px; padding: 0 4px; }
 
   #entrada { display: flex; gap: 8px; align-items: flex-end; }
+  /* chip "sobre: ...": lo elegido en el tablero viaja con cada mensaje hasta que se quita */
+  #sobre { align-self: flex-start; display: inline-flex; align-items: center; gap: 4px; max-width: 100%; height: 26px; padding: 0 4px 0 11px;
+           border-radius: 13px; border: 1px solid rgba(var(--azul), 0.35); background: rgba(var(--azul), 0.1); color: var(--texto); font-size: 12px; }
+  #sobre[hidden] { display: none; }
+  #sobre .txt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #sobre button { width: 20px; height: 20px; flex: none; border: 0; border-radius: 50%; background: none; color: rgba(var(--azul), 0.8); font: inherit; font-size: 15px; line-height: 1; cursor: pointer; }
+  #sobre button:hover { background: rgba(var(--azul), 0.2); color: #fff; }
+  #sobre button:focus-visible { outline: 2px solid rgba(var(--azul), 0.8); outline-offset: 1px; }
   #caja { flex: 1; resize: none; height: 40px; max-height: 120px; padding: 10px 12px; border-radius: 10px;
           border: 1px solid rgba(var(--azul), 0.2); background: rgba(10, 14, 22, 0.85); color: var(--texto); font: inherit; }
   #caja:focus { outline: none; border-color: rgba(var(--azul), 0.55); }
@@ -215,6 +223,7 @@
 <div id="abajo" role="region" aria-label="Conversacion con og">
   <div class="rotulo">conversacion</div>
   <div id="hilo" aria-live="polite"></div>
+  <div id="sobre" hidden><span class="txt"></span><button id="btnSoltar" title="Quitar: el chat deja de hablar de esto" aria-label="Quitar el contexto del tablero">×</button></div>
   <div id="entrada">
     <textarea id="caja" rows="1" placeholder="Escribele a og..." aria-label="Mensaje para og"></textarea>
     <button class="boton" id="btnLlamar" title="Llamar a og (hablarle por voz)" aria-label="Llamar a og">
@@ -408,6 +417,10 @@ function tarjeta(t) {
 
 // ───────────────────────── chat escrito ─────────────────────────
 const caja = $('caja');
+// Lo elegido en el tablero (una corrida o un proyecto): lo pone tablero.html y viaja con cada mensaje
+let sobre = null;
+window.ponerContexto = (c) => { sobre = c; $('sobre').hidden = false; $('sobre').querySelector('.txt').textContent = 'sobre: ' + c.titulo; $('sobre').title = 'og sabe que hablas de ' + c.titulo; };
+$('btnSoltar').onclick = () => { sobre = null; $('sobre').hidden = true; $('tablero').contentWindow.soltarContexto?.(); caja.focus(); };
 let ocupado = false, burbujaChat = null;
 async function mandar() {
   const texto = caja.value.trim();
@@ -417,7 +430,7 @@ async function mandar() {
   ocupado = true; st.pensandoChat = true; actualizarOrbe();
   burbujaChat = null;
   let r;
-  try { r = await og.preguntar(texto); } catch (e) { r = 'Se me cayo algo: ' + e.message; }
+  try { r = await og.preguntar(texto, sobre && { tipo: sobre.tipo, id: sobre.id }); } catch (e) { r = 'Se me cayo algo: ' + e.message; }
   st.pensandoChat = false; actualizarOrbe();
   if (r === null) { if (burbujaChat) cambiarTexto(burbujaChat, burbujaChat.textContent + ' …'); separador('la frenaste'); }
   else if (burbujaChat) cambiarTexto(burbujaChat, r);

@@ -28,7 +28,7 @@ const path = require('path');
 const D = require('./datos');
 D.preparar();
 const { crearLlamada } = require('./llamada');
-const { crearCerebro, esParar, esEmpezarDeCero, leerDiario, buscarClaude, entornoLimpio, DIARIO } = require('./cerebro');
+const { crearCerebro, lineaContexto, esParar, esEmpezarDeCero, leerDiario, buscarClaude, entornoLimpio, DIARIO } = require('./cerebro');
 const { crearServidor } = require('./herramientas/servidor');
 const sesiones = require('./herramientas/sesiones');
 const corridas = require('./herramientas/corridas');
@@ -340,13 +340,22 @@ ipcMain.handle('chat-historial', () => {
   cerebroChat.calentar();
   return parsearDiario(leerDiario(20).split('\n').filter(Boolean));
 });
-ipcMain.handle('chat-preguntar', async (_e, texto) => {
+// Lo elegido en el tablero se busca aca (no se cree lo que mande la pagina): una corrida por su id, un proyecto conocido por su ruta
+function contextoDelTablero(s) {
+  if (!s || typeof s.id !== 'string') return '';
+  if (s.tipo === 'corrida') { const c = corridas.leer(s.id.replace(/[^\w-]/g, '')); return c ? lineaContexto({ ...c, tipo: 'corrida', tipoCorrida: c.tipo }) : ''; }
+  if (s.tipo === 'proyecto') { const p = proyectos.listar().find((x) => x.ruta === s.id); return p ? lineaContexto({ ...p, tipo: 'proyecto' }) : ''; }
+  return '';
+}
+ipcMain.handle('chat-preguntar', async (_e, texto, sobre) => {
   if (esEmpezarDeCero(texto)) {
     cerebroChat.nuevaConversacion();
     cerebroChat.calentar();
     return 'Listo, empece de cero: no tengo nada leido.';
   }
-  const r = await cerebroChat.preguntar(texto, (pedazo) => enviar({ tipo: 'chat-pedazo', texto: pedazo }));
+  const ctx = contextoDelTablero(sobre);
+  if (ctx) traza('chat: contexto del tablero: ' + ctx.slice(0, 160));
+  const r = await cerebroChat.preguntar(texto, (pedazo) => enviar({ tipo: 'chat-pedazo', texto: pedazo }), ctx);
   if (r !== null) procesarPreparadas('chat');
   return r;
 });

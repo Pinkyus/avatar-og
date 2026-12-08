@@ -390,7 +390,7 @@ function crearCerebro({ canal, estilo, log, traza = () => {}, espejo = true, mod
     setTimeout(() => alEstado(''), 1500);
   }
 
-  function turnoNuevo(texto, alTexto) {
+  function turnoNuevo(texto, alTexto, sobre = '') {
     return new Promise((resolve) => {
       if (rotar) rotarAhora();
       // memoria.md o el modelo cambiaron: se reinicia retomando la misma sesion
@@ -401,7 +401,9 @@ function crearCerebro({ canal, estilo, log, traza = () => {}, espejo = true, mod
       }
       const nov = novedadesDiario(diarioVisto, canal);
       diarioVisto = nov.tam;
-      const contenido = nov.texto ? `[Mientras tanto, por otros canales:\n${nov.texto}]\n\n${texto}` : texto;
+      // lo elegido en el tablero va al cerebro pero no al diario (que guarda solo lo que Davis escribio)
+      const conSobre = sobre ? `${sobre}\n\n${texto}` : texto;
+      const contenido = nov.texto ? `[Mientras tanto, por otros canales:\n${nov.texto}]\n\n${conSobre}` : conSobre;
       parado = false;
       if (servidor) servidor.nuevoTurno(canal);
       if (servidor && nov.texto.includes(MARCA_AJENO)) servidor.marcar(canal, 'lo hablado en otro canal');
@@ -454,8 +456,8 @@ function crearCerebro({ canal, estilo, log, traza = () => {}, espejo = true, mod
       return true;
     },
 
-    preguntar(texto, alTexto) {
-      const r = cola.then(() => turnoNuevo(texto, alTexto));
+    preguntar(texto, alTexto, sobre) {
+      const r = cola.then(() => turnoNuevo(texto, alTexto, sobre));
       cola = r.catch(() => {});
       return r;
     },
@@ -502,6 +504,19 @@ function crearCortador(alFrase) {
 const PARADAS = ['para', 'pará', 'parate', 'párate', 'alto', 'detente', 'basta', 'stop', 'callate', 'cállate', 'ya basta',
   'para para', 'espera', 'esperate', 'espérate', 'no', 'no no', 'cancela', 'cancelalo', 'cancélalo', 'cancelar', 'un momento', 'momento'];
 const sinTildes = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z\s]/g, ' ').replace(/\s+/g, ' ').trim();
+// Lo que Davis tiene elegido en el tablero (una corrida o un proyecto), en una linea para el cerebro.
+// Solo datos que og ya tiene: nombre, ruta, estado, el comienzo del encargo y el error.
+function lineaContexto(x) {
+  const corto = (t, n) => String(t || '').replace(/\s+/g, ' ').trim().slice(0, n);
+  const pie = ' Si dice "esto" o no nombra otra cosa, habla de eso.]';
+  if (x && x.tipo === 'corrida') {
+    return `[Davis tiene elegida en el tablero la ${x.tipoCorrida === 'build' ? 'build' : 'corrida'} ${x.id} en ${x.proyecto} (${x.ruta}), estado ${x.estado}` +
+      (x.error ? `, error: ${corto(x.error, 200)}` : '') + `. Encargo: ${corto(x.prompt, 200)}.` + pie;
+  }
+  if (x && x.tipo === 'proyecto') return `[Davis tiene elegido en el tablero el proyecto ${x.nombre} (${x.ruta}).` + pie;
+  return '';
+}
+
 function esParar(texto) {
   const t = sinTildes(texto);
   if (!t || t.length > 20) return false;
@@ -514,4 +529,4 @@ function esEmpezarDeCero(texto) {
   return /^(og )?(empezar|empieza|empecemos|partir|parte|partamos) de (cero|nuevo)$/.test(t) || t === 'empezar de cero og';
 }
 
-module.exports = { crearCerebro, crearCortador, esParar, esEmpezarDeCero, leerDiario, anotarDiario, novedadesDiario, espejoTelegram, buscarClaude, entornoLimpio, DIARIO, MARCA_AJENO };
+module.exports = { crearCerebro, crearCortador, lineaContexto, esParar, esEmpezarDeCero, leerDiario, anotarDiario, novedadesDiario, espejoTelegram, buscarClaude, entornoLimpio, DIARIO, MARCA_AJENO };

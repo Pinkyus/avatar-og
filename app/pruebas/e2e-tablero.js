@@ -70,6 +70,7 @@ memoria();
 const PRE = `const d = (ms) => new Promise((r) => setTimeout(r, ms));
 const bl = (v) => [...document.querySelectorAll('#' + v + '-det .bloque')];
 const franja = () => parent.document.getElementById('atencion').textContent;
+const sobre = () => { const s = parent.document.getElementById('sobre'); return s.hidden ? '' : s.textContent.replace('×', ''); };
 const nombres = () => [...document.querySelectorAll('#inicio .tarjeta .cab b')].map((b) => b.textContent);
 const tarjeta = (n) => [...document.querySelectorAll('#inicio .tarjeta')].find((t) => t.querySelector('.cab b').textContent === n);
 const medio = (e) => { e.scrollTop = (e.scrollHeight - e.clientHeight) / 2; return e.scrollTop; };
@@ -94,8 +95,8 @@ const PASOS = [
     let [enc, ev] = bl('detalle').slice(-2); const a = [medio(enc), medio(ev), ev.children.length];
     await d(11000);
     const [enc2, ev2] = bl('detalle').slice(-2);
-    const r = { encargo: [a[0], enc2.scrollTop], eventos: [a[1], ev2.scrollTop], n: [a[2], ev2.children.length], repintado: enc !== enc2 };
-    veredicto('P1', a[0] > 0 && a[1] > 0 && r.encargo[0] === r.encargo[1] && r.eventos[0] === r.eventos[1] && r.n[1] > r.n[0], r);
+    const r = { encargo: [a[0], enc2.scrollTop], eventos: [a[1], ev2.scrollTop], n: [a[2], ev2.children.length], repintado: enc !== enc2, sobre: sobre() };
+    veredicto('P1', a[0] > 0 && a[1] > 0 && r.encargo[0] === r.encargo[1] && r.eventos[0] === r.eventos[1] && r.n[1] > r.n[0] && r.sobre === 'sobre: corrida en taller-demo', r);
   })()`,
   // 2) eventos abajo: llegan nuevos y la lista los sigue
   `(async () => { ${PRE}
@@ -134,6 +135,20 @@ const PASOS = [
     const hist = [...document.querySelectorAll('#inicio .panel')].find((p) => p.firstChild.textContent === 'Historial');
     const r = { enDetalle, actual, franja: franja(), huerto: tarjeta('huerto-demo') && tarjeta('huerto-demo').querySelectorAll('.fila').length, historial: hist.querySelectorAll('.fila').length };
     veredicto('P5', r.enDetalle === 'Corrida en huerto-demo' && r.actual === 'inicio' && !r.franja.includes('sin revisar') && r.huerto === 0 && r.historial === 3, r);   // la vieja, la de huerto y la que fallo en P4
+  })()`,
+  // 6) chat contextual: se elige un proyecto, el chip dice "sobre: huerto-demo", el mensaje se va con ese
+  //    contexto (lo revisa el log al final) y al quitar el chip se suelta la seleccion
+  `(async () => { ${PRE}
+    abrirProyecto(datos.proyectos.find((p) => p.nombre === 'huerto-demo')); await d(300);
+    const chip = sobre(), D = parent.document;
+    D.getElementById('caja').value = 'como va esto?'; D.getElementById('btnEnviar').click();
+    await d(4000);
+    const respondio = [...D.querySelectorAll('#hilo .msg.og')].some((m) => m.textContent.includes('Son las tres'));
+    ir('inicio'); await d(300);
+    const marcada = !!document.querySelector('#inicio .tarjeta.sel');
+    D.getElementById('btnSoltar').click(); await d(300);
+    const r = { chip, respondio, marcada, despues: sobre(), ctx: sel.ctx, marcadaDespues: !!document.querySelector('#inicio .tarjeta.sel') };
+    veredicto('P6', r.chip === 'sobre: huerto-demo' && r.respondio && r.marcada && r.despues === '' && r.ctx === null && !r.marcadaDespues, r);
   })()`,
 ];
 
@@ -179,6 +194,10 @@ p.on('exit', () => {
   for (const l of vistos) console.log('  ' + l);
   console.log('capturas: ' + CAP);
   let mal = 0;
+  // P6: el mensaje llego al cerebro con el proyecto elegido
+  let log = ''; try { log = fs.readFileSync(path.join(BASE, 'og.log'), 'utf8'); } catch {}
+  if (/chat: contexto del tablero: \[Davis tiene elegido en el tablero el proyecto huerto-demo/.test(log)) console.log('  ok   P6 contexto en el log');
+  else { mal++; console.log('  MAL  P6: el log no tiene el contexto del tablero'); }
   for (const paso of PASOS.map((_, i) => 'P' + i)) {
     const l = vistos.find((x) => /^P\d+ (OK|MAL) /.test(x) && x.startsWith(paso + ' '));
     try { assert.ok(l && l.startsWith(paso + ' OK'), paso + ': ' + (l || 'sin veredicto')); console.log('  ok   ' + paso); }

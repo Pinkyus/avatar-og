@@ -27,7 +27,7 @@ const { crearServidor, implementadas } = require(path.join(APP, 'herramientas', 
 const builds = require(path.join(APP, 'herramientas', 'builds'));
 const corridas = require(path.join(APP, 'herramientas', 'corridas'));
 const P = require(path.join(APP, 'herramientas', 'proyectos'));
-const { crearCortador, esParar, esEmpezarDeCero } = require(path.join(APP, 'cerebro'));
+const { crearCortador, esParar, esEmpezarDeCero, lineaContexto } = require(path.join(APP, 'cerebro'));
 const { NOMBRES } = require(path.join(APP, 'herramientas', 'catalogo'));
 
 let ok = 0, mal = 0;
@@ -358,6 +358,17 @@ fs.writeFileSync(path.join(PROY, '.env'), 'CLAVE=secreta\n');
     c.fin();
     assert.strictEqual(f[0], 'Hola Davis.');
     assert.ok(f.some((x) => x.includes('3.5 puntos')), JSON.stringify(f));
+  });
+
+  await prueba('contexto del tablero: corrida con estado, error y encargo en una linea', async () => {
+    const l = lineaContexto({ tipo: 'corrida', tipoCorrida: 'build', id: 'c1', proyecto: 'taller', ruta: 'C:\\p\\taller', estado: 'fallo', error: 'se cayo\nal compilar', prompt: 'Arregla\n  el horno ' + 'x'.repeat(400) });
+    assert.ok(l.startsWith('[Davis tiene elegida en el tablero la build c1 en taller (C:\\p\\taller), estado fallo, error: se cayo al compilar. Encargo: Arregla el horno'), l);
+    assert.ok(!l.includes('\n') && l.length < 600 && l.endsWith('habla de eso.]'), l);
+  });
+  await prueba('contexto del tablero: proyecto; nada si no hay seleccion', async () => {
+    assert.ok(lineaContexto({ tipo: 'proyecto', nombre: 'huerto', ruta: 'C:\\p\\huerto' }).startsWith('[Davis tiene elegido en el tablero el proyecto huerto (C:\\p\\huerto).'));
+    assert.strictEqual(lineaContexto(null), '');
+    assert.strictEqual(lineaContexto({ tipo: 'otra' }), '');
   });
 
   console.log(`\n${ok} ok, ${mal} mal`);
