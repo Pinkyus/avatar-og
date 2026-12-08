@@ -90,6 +90,8 @@ async function look_at_page({ url }) {
 
 async function open_in_browser({ target, project }) {
   const u = urlValida(target);
+  // El navegador de Davis tiene sus sesiones: nada de su PC ni de su red local (router, servicios locales)
+  if (u && !(await destinoPublico(new URL(u).hostname))) return { ok: false, text: 'No abro direcciones de este PC ni de la red local: si es tuyo, abrelo tu.' };
   if (u) { await shell.openExternal(u); return { ok: true, text: 'Abierto en el navegador.' }; }
   // Un archivo: solo si esta dentro de un proyecto conocido
   const r = P.resolver(project || '');

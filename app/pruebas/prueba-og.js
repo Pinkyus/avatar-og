@@ -452,6 +452,14 @@ fs.writeFileSync(path.join(PROY, '.env'), 'CLAVE=secreta\n');
     } finally { px.cerrar(); eco.close(); web.close(); }
   });
 
+  await prueba('open_in_browser no abre destinos privados', async () => {
+    srv.nuevoTurno('chat');
+    for (const target of ['http://127.0.0.1:3000/', 'http://localhost/', 'http://[::1]/', 'http://192.168.1.1/admin', 'http://169.254.169.254/']) {
+      const r = await h('open_in_browser', { target });
+      assert.ok(!r.ok && /red local/.test(r.text), target + ': ' + r.text);
+    }
+  });
+
   console.log('\nRutas reales (junctions y nombres cortos 8.3)');
   await prueba('una junction hacia .claude no se acepta como proyecto (con un home falso)', async () => {
     // Proceso aparte con USERPROFILE falso: nada toca el ~/.claude de verdad
