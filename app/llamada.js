@@ -10,6 +10,10 @@ const { crearCortador, esEmpezarDeCero } = cerebroReal;
 const { procesoVivo } = require('./proceso-vivo');
 const critico = require('./herramientas/critico');
 
+// "si" para confirmar algo por voz: la frase entera, sin signos ni tildes
+const esSi = (texto) => /^(si|si si|dale|ya|confirmo|hazlo|si hazlo|si por favor|activalo|desactivalo)$/.test(
+  String(texto || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z\s]/g, ' ').replace(/\s+/g, ' ').trim());
+
 // Lo propio de este canal; el resto del system prompt lo arma cerebro.js
 const ESTILO = [
   'Estas en una LLAMADA DE VOZ con Davis. Todo lo que escribes se dice en voz alta, frase por',
@@ -29,6 +33,7 @@ function crearLlamada({ tmp, log, traza, aviso, modelo, servidor, alEstado, alUs
   const boca = bocaDada || procesoVivo('voz.py', traza);
   const cerebro = crearCerebro({ canal: 'voz', estilo: ESTILO, log, traza, modelo, servidor, alEstado, alUso });
   let dichoUltimo = '';    // lo que og dijo en el ultimo turno (para reconocer su eco)
+  let criticoPendiente = null;   // 'activar'|'desactivar' esperando el "si" de Davis
 
   async function transcribir(ruta) {
     const r = await oido.pedir(ruta);
@@ -80,6 +85,7 @@ function crearLlamada({ tmp, log, traza, aviso, modelo, servidor, alEstado, alUs
       if (activa) return;
       activa = true;
       vuelta++;
+      criticoPendiente = null;   // un "si" de otra llamada no confirma nada
       cerebro.nuevaConversacion();
       cerebro.calentar();              // claude arranca mientras whisper carga
       aviso({ estado: 'conectando', texto: 'Conectando...' });
@@ -137,23 +143,28 @@ function crearLlamada({ tmp, log, traza, aviso, modelo, servidor, alEstado, alUs
     if (texto.replace(/[^\p{L}]/gu, '').length < 2) { aviso({ estado: 'escuchando', texto: 'Te escucho' }); return ''; }
     aviso({ estado: 'pensando', texto: '"' + texto + '"', dijiste: texto });
 
-    // "activa/desactiva la skill critico": con lo que Davis dijo, sin juntarlo con nada
-    const c = critico.aplicar(texto);
-    if (c && !c.resto) {
-      const audio = await sintetizar(c.respuesta);
-      if (audio && vigente()) { aviso({ estado: 'hablando', texto: c.respuesta }); decir(audio); }
-      return c.respuesta;
+    const decirFijo = async (r) => {
+      const audio = await sintetizar(r);
+      if (audio && vigente()) { aviso({ estado: 'hablando', texto: r }); decir(audio); }
+      return r;
+    };
+
+    // Modo critico por voz: lo que oye el microfono puede no ser Davis (un video,
+    // la tele), asi que se confirma: "¿activo el modo critico?" "si".
+    const pendiente = criticoPendiente;
+    criticoPendiente = null;
+    if (pendiente && esSi(texto)) return decirFijo(critico.cambiar(pendiente).respuesta);
+    const d = critico.detectar(texto);
+    if (d) {
+      criticoPendiente = d.accion;
+      return decirFijo(d.accion === 'activar' ? '¿Activo el modo critico?' : '¿Desactivo el modo critico?');
     }
-    if (c) texto = c.resto;
 
     // "empezar de cero": descarta todo lo leido, sin preguntarle a Claude
     if (esEmpezarDeCero(texto)) {
       cerebro.nuevaConversacion();
       cerebro.calentar();
-      const r = 'Listo, empece de cero: no tengo nada leido.';
-      const audio = await sintetizar(r);
-      if (audio && vigente()) { aviso({ estado: 'hablando', texto: r }); decir(audio); }
-      return r;
+      return decirFijo('Listo, empece de cero: no tengo nada leido.');
     }
 
     // Frases -> voz en orden: mientras una se sintetiza, la anterior ya suena

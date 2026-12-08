@@ -1,8 +1,8 @@
 // Modo critico: og desafia a Davis siguiendo la skill de agentes/critico, solo
 // cuando el lo pide ("activa la skill critico") y hasta que diga "desactiva".
 //
-// Seguridad: el modo lo cambia SOLO aplicar(), y aplicar() solo se llama con
-// lo que Davis escribio en el chat o dijo en la llamada (main.js, llamada.js),
+// Seguridad: el modo lo cambian SOLO aplicar() y cambiar(), y solo se llaman con
+// lo que Davis escribio en el chat o confirmo en la llamada (main.js, llamada.js),
 // antes de juntarlo con nada. No hay herramienta que lo prenda: una pagina,
 // un archivo o el diario de otro canal no pueden activarlo. La frase tiene
 // que ABRIR el mensaje: una cita ("alguien dijo 'activa...'") no cuenta.
@@ -62,19 +62,25 @@ function cargarSkill() {
   return { texto, huella: crypto.createHash('sha256').update(crudo).digest('hex') };
 }
 
-// Para main.js y llamada.js, con el texto CRUDO de Davis. -> null si no era
+// Para el chat (main.js), con el texto CRUDO de Davis. -> null si no era
 // la frase; si no, { respuesta, resto }: con resto, el turno sigue con eso.
 function aplicar(texto) {
   const d = detectar(texto);
   if (!d) return null;
-  if (d.accion === 'desactivar') {
+  const r = cambiar(d.accion);
+  return { ...r, resto: r.fallo ? '' : d.resto };
+}
+
+// Activa o desactiva ya (la llamada lo usa despues de que Davis confirma por voz).
+function cambiar(accion) {
+  if (accion === 'desactivar') {
     const estaba = encendido;
     poner(false);
-    return { respuesta: estaba ? 'Listo, salgo del modo critico.' : 'El modo critico ya estaba apagado.', resto: d.resto };
+    return { respuesta: estaba ? 'Listo, salgo del modo critico.' : 'El modo critico ya estaba apagado.' };
   }
   let cargada;
   try { cargada = cargarSkill(); } catch (e) {
-    return { respuesta: `No pude cargar la skill critico (${SKILL}): ${e.code === 'ENOENT' ? 'no existe' : e.message}. No la activo.`, resto: '' };
+    return { respuesta: `No pude cargar la skill critico (${SKILL}): ${e.code === 'ENOENT' ? 'no existe' : e.message}. No la activo.`, fallo: true };
   }
   // Davis la edita el mismo: no se bloquea, solo se avisa si cambio
   const antes = huellas.leer();
@@ -82,7 +88,7 @@ function aplicar(texto) {
   if (antes !== cargada.huella) huellas.guardar(cargada.huella);
   skill = cargada.texto;
   poner(true);
-  return { respuesta: (aviso ? aviso + '\n\n' : '') + 'Modo critico activado. ¿Que idea, plan o decision quieres que desafie?', resto: d.resto, aviso };
+  return { respuesta: (aviso ? aviso + '\n\n' : '') + 'Modo critico activado. ¿Que idea, plan o decision quieres que desafie?', aviso };
 }
 
 // Leer la carpeta del critico (skills de apoyo, bitacora) no frena el turno:
@@ -143,4 +149,4 @@ function critic_log(args) {
   };
 }
 
-module.exports = { detectar, aplicar, activo, poner, alCambiar, configurar, dentroDeRaiz, lecturaPropia, seccionPrompt, RAIZ, SKILL, BITACORA, handlers: { critic_log } };
+module.exports = { detectar, aplicar, cambiar, activo, poner, alCambiar, configurar, dentroDeRaiz, lecturaPropia, seccionPrompt, RAIZ, SKILL, BITACORA, handlers: { critic_log } };
