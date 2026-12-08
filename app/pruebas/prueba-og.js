@@ -484,10 +484,10 @@ fs.writeFileSync(path.join(PROY, '.env'), 'CLAVE=secreta\n');
   });
 
   console.log('\nVoz');
-  await prueba('turno que llego por "Oye og": sus acciones exigen clic; el de una llamada abierta a mano, no', async () => {
+  await prueba('turno por voz ("Oye og" o llamada): lo preparado exige clic; por escrito, no', async () => {
     const { exigeClic } = require(path.join(APP, 'herramientas', 'servidor'));
     srv.nuevaGeneracion('voz');
-    for (const [origen, clic] of [['oye-og', true], ['llamada', false], [null, false]]) {
+    for (const [origen, clic] of [['oye-og', true], ['llamada', true], [null, false]]) {
       srv.origen('voz', origen); srv.nuevoTurno('voz');
       const r = await h('run_command', { project: PROY, command: 'python demo.py' }, 'voz');
       assert.ok(r.ok, r.text);
@@ -495,6 +495,19 @@ fs.writeFileSync(path.join(PROY, '.env'), 'CLAVE=secreta\n');
       const [a] = srv.tomarPreparadas('voz');
       assert.strictEqual(a.origen, origen);
       assert.strictEqual(exigeClic(a), clic, String(origen));
+    }
+    srv.origen('voz', null);
+  });
+  await prueba('turno por voz: start_build, enable_session_inbox y lo demas que actua sin tarjeta se niegan', async () => {
+    const peligrosas = [['start_build', { project: PROY, model: 'sonnet' }], ['enable_session_inbox', {}], ['create_project', { name: 'por-voz' }],
+      ['cancel_run', {}], ['remember', { text: 'x' }], ['open_in_terminal', { project: PROY }], ['open_in_browser', { target: 'https://example.com' }],
+      ['draft_spec', { project: PROY, title: 'Voz', markdown: '## A\nb' }]];
+    for (const origen of ['oye-og', 'llamada']) {
+      srv.nuevaGeneracion('voz'); srv.origen('voz', origen); srv.nuevoTurno('voz');
+      for (const [tool, args] of peligrosas) {
+        const r = await h(tool, args, 'voz');
+        assert.ok(!r.ok && /pidemelo por escrito o con clic/.test(r.text), `${origen} ${tool}: ${r.text}`);
+      }
     }
     srv.origen('voz', null);
   });

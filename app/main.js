@@ -255,7 +255,7 @@ uso.alCruzarUmbral((texto) => avisar(texto, 'normal'));
 // se ejecuta. Como _perform_staged_steers de JARVIS.
 const VENTANA_CANCELAR_MS = 6000;
 const pendientes = new Map();   // id -> { cancelar(), confirmar() }
-const ESPERA_CLIC_MS = 3 * 60000;   // lo que llego por "Oye og" espera un clic; sin clic en 3 min, no se hace
+const ESPERA_CLIC_MS = 3 * 60000;   // lo que llego por voz espera un clic; sin clic en 3 min, no se hace
 let nAccion = 0;
 let corte = 0;   // sube con cada "para"/Esc: lo que quedaba por hacer de un turno ya no se hace
 async function procesarPreparadas(canal) {

@@ -44,6 +44,12 @@ const ACTUAN = new Set(['steer_session', 'spawn_run', 'start_build', 'run_comman
   'enable_session_inbox', 'approve_document', 'cancel_run', 'remember', 'project_note', 'write_journal']);
 const EXENTAS = new Set(['answer_dialog']);
 const ESCRIBEN_MEMORIA = new Set(['remember', 'project_note', 'write_journal']);
+// Por voz (despertada o llamada abierta) puede hablar cualquiera cerca del microfono:
+// lo que se prepara (tarjeta) exige clic; lo que actua sin tarjeta se niega.
+// approve_document solo muestra la tarjeta (el boton es de Davis): no necesita freno.
+const ORIGENES_VOZ = new Set(['oye-og', 'llamada']);
+const PREPARAN = new Set(['run_command', 'steer_session', 'spawn_run', 'answer_dialog', 'approve_document']);
+const NO_POR_VOZ = new Set([...ACTUAN, 'open_in_terminal', 'open_in_browser'].filter((t) => !PREPARAN.has(t)));
 
 const MAX_TEXTO = 6000;
 
@@ -88,6 +94,10 @@ function crearServidor({ traza = () => {}, alUsar = () => {} } = {}) {
         'anoto lo guardo para siempre, asi que eso no lo escribo. Dile a Davis que diga "empezar de cero" y te lo repita: ' +
         'ahi lo guardo. No prometas guardarlo de otra forma.' };
     }
+    if (ORIGENES_VOZ.has(origenes[canal]) && NO_POR_VOZ.has(tool)) {
+      return { ok: false, text: 'por_voz: esto llego por voz, y por voz puede hablar cualquiera cerca del microfono, asi que ' +
+        'no lo hago. Dile a Davis exactamente: "pidemelo por escrito o con clic".' };
+    }
     // Regla 1: el resto de lo que actua, freno por turno
     if (ACTUAN.has(tool) && !EXENTAS.has(tool) && e.turno) {
       return { ok: false, text: `contenido_ajeno_en_este_turno: en este turno tuve ${e.turno} delante, asi que no hago nada ` +
@@ -103,7 +113,7 @@ function crearServidor({ traza = () => {}, alUsar = () => {} } = {}) {
       (preparadas[canal] = preparadas[canal] || []).push({ ...r.preparar, herramienta: tool, origen: origenes[canal] || null });
     }
     let text = String(r.text || '');
-    if (r.preparar && origenes[canal] === 'oye-og') text += ' (Llego por "Oye og": esta vez NO sale sola; espera que Davis haga clic en Hacer en la tarjeta. Diselo.)';
+    if (r.preparar && ORIGENES_VOZ.has(origenes[canal])) text += ' (Llego por voz: esta vez NO sale sola; espera que Davis haga clic en Hacer en la tarjeta. Diselo.)';
     if (text.length > MAX_TEXTO) text = text.slice(0, MAX_TEXTO) + '\n(...recortado)';
     if (CONTAMINAN[tool] && r.ok) text = ajeno(CONTAMINAN[tool], text);
     return { ok: Boolean(r.ok), text, image: r.image };
@@ -146,8 +156,8 @@ function crearServidor({ traza = () => {}, alUsar = () => {} } = {}) {
   return api;
 }
 
-// Lo que llego por "Oye og" pudo decirlo cualquiera cerca del microfono (o la tele):
+// Lo que llego por voz ("Oye og" o una llamada) pudo decirlo cualquiera cerca del microfono (o la tele):
 // sus acciones esperan un clic de Davis, nunca se hacen solas a los 6 s.
-const exigeClic = (accion) => Boolean(accion) && accion.origen === 'oye-og';
+const exigeClic = (accion) => Boolean(accion) && ORIGENES_VOZ.has(accion.origen);
 
 module.exports = { crearServidor, exigeClic, ajeno, CONTAMINAN, ACTUAN, ESCRIBEN_MEMORIA, implementadas: () => Object.keys(HANDLERS) };
