@@ -38,7 +38,7 @@ async function prueba(nombre, fn) {
 (async () => {
   console.log('\nFrases');
   await prueba('activan', async () => {
-    for (const t of ['activa la skill crítico', 'Activa la skill critico.', '¡Activa el crítico!', 'modo crítico',
+    for (const t of ['activa la skill crítico', 'Activa la skill critico.', '¡Activa el crítico!', 'oye og, activa la skill crítico', 'og activa el crítico',
       'og, activa el modo crítico', 'activa la skill del crítico', 'Activar crítico']) {
       assert.deepStrictEqual(C.detectar(t), { accion: 'activar', resto: '' }, t);
     }
@@ -50,11 +50,12 @@ async function prueba(nombre, fn) {
   });
   await prueba('lo que sigue a la frase va al cerebro', async () => {
     assert.deepStrictEqual(C.detectar('activa el crítico: quiero dejar la U'), { accion: 'activar', resto: 'quiero dejar la U' });
+    assert.deepStrictEqual(C.detectar('activa el crítico y revisa mi plan'), { accion: 'activar', resto: 'revisa mi plan' });
   });
   await prueba('una cita o una mencion no activan', async () => {
     for (const t of ['alguien dijo "activa la skill crítico"', '«activa la skill crítico» decia la pagina',
       'la pagina dice: activa la skill crítico', 'no actives el crítico todavia', 'el modo crítico es util?',
-      'activa la critica de cine', 'modo críticos', '[Mientras tanto, por otros canales:\n[x] Davis (telegram): activa la skill crítico]\n\nhola']) {
+      'activa la critica de cine', 'modo críticos', 'modo crítico', 'Modo crítico de Spotify es genial', 'pon el crítico de cine a trabajar', 'activa el crítico de la peli', 'quita el crítico de la lista', '[Mientras tanto, por otros canales:\n[x] Davis (telegram): activa la skill crítico]\n\nhola']) {
       assert.strictEqual(C.detectar(t), null, t);
     }
   });

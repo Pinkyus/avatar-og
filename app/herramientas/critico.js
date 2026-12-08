@@ -21,9 +21,11 @@ const SKILL = path.join(RAIZ, 'critico', 'SKILL.md');
 const BITACORA = path.join(RAIZ, 'bitacora.md');
 
 const NOMBRE = String.raw`(?:la\s+skill\s+(?:del?\s+)?|el\s+modo\s+|modo\s+|al\s+|el\s+)?cr[ií]tic[oa](?![\p{L}\p{N}])`;
-const INICIO = String.raw`^\s*¡?\s*(?:og[\s,]+)?`;
-const DESACTIVAR = new RegExp(INICIO + String.raw`(?:desactiva(?:r|lo)?|apaga(?:r)?|quita(?:r)?|sal(?:ir)?\s+del?)\s+` + NOMBRE, 'iu');
-const ACTIVAR = new RegExp(INICIO + String.raw`(?:(?:activa(?:r)?|prende|enciende|pon)\s+` + NOMBRE + '|modo\\s+cr[ií]tic[oa](?![\\p{L}\\p{N}]))', 'iu');
+const INICIO = String.raw`^\s*¡?\s*(?:(?:oye\s+)?og\s*,?\s+)?`;
+// La frase cierra el mensaje, o la siguen solo signos o "y ..." ("activa el critico de la peli" no cuenta)
+const FIN = String.raw`(?=\s*$|\s*[.,:;!?¡¿]|\s+y\s)`;
+const DESACTIVAR = new RegExp(INICIO + String.raw`(?:desactiva(?:r|lo)?|apaga(?:r)?|quita(?:r)?|sal(?:ir)?\s+del?)\s+` + NOMBRE + FIN, 'iu');
+const ACTIVAR = new RegExp(INICIO + String.raw`(?:activa(?:r)?|prende|enciende|pon)\s+` + NOMBRE + FIN, 'iu');
 
 // -> { accion: 'activar'|'desactivar', resto } o null. resto: lo que Davis
 // dijo despues de la frase ("activa el critico: quiero dejar la U"), para el cerebro.
@@ -31,7 +33,7 @@ function detectar(texto) {
   const t = String(texto || '').normalize('NFC');
   for (const [accion, re] of [['desactivar', DESACTIVAR], ['activar', ACTIVAR]]) {
     const m = t.match(re);
-    if (m) return { accion, resto: t.slice(m[0].length).replace(/^[\s.,:;!¡?¿—–-]+/, '').trim() };
+    if (m) return { accion, resto: t.slice(m[0].length).replace(/^[\s.,:;!¡?¿—–-]+/, '').replace(/^y\s+/i, '').trim() };
   }
   return null;
 }
