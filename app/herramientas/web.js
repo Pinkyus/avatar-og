@@ -91,6 +91,8 @@ async function look_at_page({ url }) {
 async function open_in_browser({ target, project }) {
   const u = urlValida(target);
   // El navegador de Davis tiene sus sesiones: nada de su PC ni de su red local (router, servicios locales)
+  // shortcut: se revisa el nombre una vez y el navegador de Davis vuelve a resolverlo y sigue redirecciones sin
+  // pasar por el proxy (DNS rebinding o un 302 a la red local siguen posibles); subir a abrirlo via el proxy si importa.
   if (u && !(await destinoPublico(new URL(u).hostname))) return { ok: false, text: 'No abro direcciones de este PC ni de la red local: si es tuyo, abrelo tu.' };
   if (u) { await shell.openExternal(u); return { ok: true, text: 'Abierto en el navegador.' }; }
   // Un archivo: solo si esta dentro de un proyecto conocido

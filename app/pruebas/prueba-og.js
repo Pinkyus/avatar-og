@@ -483,6 +483,14 @@ fs.writeFileSync(path.join(PROY, '.env'), 'CLAVE=secreta\n');
     }
   });
 
+  await prueba('open_in_browser se frena en un turno contaminado (no saca datos por la URL)', async () => {
+    srv.nuevaGeneracion('chat'); srv.nuevoTurno('chat');
+    await h('read_file', { project: PROY, path: 'demo.py' });
+    const r = await h('open_in_browser', { target: 'https://example.com/?q=secreto' });
+    assert.ok(!r.ok && /contenido_ajeno_en_este_turno/.test(r.text), r.text);
+    srv.nuevaGeneracion('chat'); srv.nuevoTurno('chat');
+  });
+
   console.log('\nRutas reales (junctions y nombres cortos 8.3)');
   await prueba('una junction hacia .claude no se acepta como proyecto (con un home falso)', async () => {
     // Proceso aparte con USERPROFILE falso: nada toca el ~/.claude de verdad

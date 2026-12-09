@@ -41,7 +41,8 @@ const CONTAMINAN_CLI = { WebSearch: 'una busqueda web', WebFetch: 'una pagina we
 // Las que actuan. answer_dialog es una sola tecla: no lleva texto de nadie, y
 // negarla romperia el flujo mas comun (como TAINT_EXEMPT_ACTING en JARVIS).
 const ACTUAN = new Set(['steer_session', 'spawn_run', 'start_build', 'run_command', 'draft_spec', 'create_project',
-  'enable_session_inbox', 'approve_document', 'cancel_run', 'remember', 'project_note', 'write_journal']);
+  'enable_session_inbox', 'approve_document', 'cancel_run', 'remember', 'project_note', 'write_journal',
+  'open_in_browser']);   // una pagina inyectada podria sacar datos en la URL (?q=...)
 const EXENTAS = new Set(['answer_dialog']);
 const ESCRIBEN_MEMORIA = new Set(['remember', 'project_note', 'write_journal']);
 // Por voz (despertada o llamada abierta) puede hablar cualquiera cerca del microfono:
