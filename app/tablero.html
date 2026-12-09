@@ -435,6 +435,7 @@ function pintarFranja() {
   }
   if (resto) {
     const b = el('button', 'item mas', `y ${resto} más`);
+    b.setAttribute('aria-expanded', 'false'); b.setAttribute('aria-label', `Mostrar ${resto} más`);
     // el foco pasa al primero de los que aparecen (el boton se va)
     b.onclick = () => { franjaEntera = true; pintarFranja(); f.querySelectorAll('.item')[MAX_FRANJA].focus(); };
     f.append(b);

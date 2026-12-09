@@ -192,14 +192,15 @@ const PASOS = [
     datos = { ...real, specs: [...real.specs, ...Array.from({ length: 6 }, (_, i) => ({ ruta: 'x' + i, rel: 'r', estado: 'pendiente', proyecto: 'demo-' + i }))] };
     pintarFranja();
     const antes = items();
-    D.querySelector('#atencion .item.mas').click();
+    const masB = D.querySelector('#atencion .item.mas'), aria = [masB.getAttribute('aria-expanded'), masB.getAttribute('aria-label')];
+    masB.click();
     const despues = items(), foco = D.activeElement.textContent;
     datos = real; pintarFranja();
     abrirCorrida(datos.corridas.find((c) => c.id === '${ID}')); await d(300);
     for (const t of ['que paso?', 'y ahora?']) { D.getElementById('caja').value = t; D.getElementById('btnEnviar').click(); await d(3500); }
     const avisos = [...D.querySelectorAll('#hilo .msg.og')].filter((m) => m.textContent.includes("og no guarda memoria hasta 'empezar de cero'")).length;
-    const r = { antes: antes.length, mas: antes[antes.length - 1], despues: despues.length, foco, avisos };
-    veredicto('P9', r.antes === 7 && r.mas === 'y 2 más' && r.despues === 8 && !despues.some((t) => t.startsWith('y ')) && r.foco === despues[6] && r.avisos === 1, r);
+    const r = { antes: antes.length, mas: antes[antes.length - 1], aria, despues: despues.length, foco, avisos };
+    veredicto('P9', r.antes === 7 && r.mas === 'y 2 más' && r.aria.join() === 'false,Mostrar 2 más' && r.despues === 8 && !despues.some((t) => t.startsWith('y ')) && r.foco === despues[6] && r.avisos === 1, r);
   })()`,
 ];
 
