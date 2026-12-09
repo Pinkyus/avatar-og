@@ -550,6 +550,42 @@ fs.writeFileSync(path.join(PROY, '.env'), 'CLAVE=secreta\n');
     await fin;
     assert.strictEqual(corridas.todas().length, antes + 1, texto);
   });
+  // Lanzador falso: un proceso que no corre nada; la prueba decide que dice y cuando se cierra
+  const { execFileSync } = require('child_process');
+  const { EventEmitter } = require('events');
+  const { PassThrough } = require('stream');
+  const hasta = async (fn, ms = 8000) => { const t = Date.now() + ms; while (!fn()) { if (Date.now() > t) throw new Error('no llego a tiempo'); await new Promise((r) => setTimeout(r, 50)); } };
+  const correrFalsa = async (ruta, alArrancar, final) => {
+    let proc;
+    corridas.configurar({ buscarClaude: () => 'claude-falso.exe', entornoLimpio: () => ({}), alTerminar: () => {},
+      spawn: () => { proc = new EventEmitter(); proc.pid = 0; proc.stdin = new PassThrough(); proc.stdout = new PassThrough(); proc.stderr = new PassThrough(); return proc; } });
+    const c = corridas.lanzar({ proyecto: { nombre: path.basename(ruta), ruta }, prompt: 'x', modelo: 'haiku', limiteMs: 0 });
+    await alArrancar(c);
+    proc.stdout.write(JSON.stringify({ type: 'result', subtype: 'success', is_error: false, result: final }) + '\n');
+    await new Promise((r) => setImmediate(r));
+    proc.emit('close', 0);
+    return c;
+  };
+  await prueba('una corrida en un repo anota sus commits y el PR que nombro; fuera de un repo, nada', async () => {
+    const REPO = fs.mkdtempSync(path.join(os.tmpdir(), 'og-repo-'));
+    const g = (...a) => execFileSync('git', ['-C', REPO, '-c', 'user.name=prueba', '-c', 'user.email=prueba@ejemplo.test', ...a], { windowsHide: true });
+    g('init', '-q'); fs.writeFileSync(path.join(REPO, 'a.txt'), '1'); g('add', '.'); g('commit', '-q', '-m', 'antes de la corrida');
+    const c = await correrFalsa(REPO, async (c) => {
+      await hasta(() => c.inicio);
+      fs.writeFileSync(path.join(REPO, 'a.txt'), '2'); g('commit', '-q', '-am', 'arregla <b>algo</b>');
+    }, 'Listo. PR: https://github.com/alguien/repo-x/pull/12 (revisalo)');
+    await hasta(() => (corridas.leer(c.id) || {}).commits);
+    const r = corridas.leer(c.id);
+    assert.strictEqual(r.commits.length, 1, JSON.stringify(r.commits));
+    assert.ok(/^[0-9a-f]+ arregla <b>algo<\/b>$/.test(r.commits[0]), r.commits[0]);
+    assert.strictEqual(r.pr, 'https://github.com/alguien/repo-x/pull/12');
+    assert.ok(corridas.esPr(r.pr) && !corridas.esPr('https://github.com/a/b/pull/1?x=y') && !corridas.esPr('javascript:alert(1)') && !corridas.esPr(null));
+    const SIN = fs.mkdtempSync(path.join(os.tmpdir(), 'og-sin-repo-'));
+    const s = await correrFalsa(SIN, async () => { await new Promise((r) => setTimeout(r, 500)); }, 'Listo, sin PR.');
+    await new Promise((r) => setTimeout(r, 500));
+    const rs = corridas.leer(s.id);
+    assert.ok(rs.estado === 'terminada' && !rs.inicio && !('commits' in rs) && !rs.pr, JSON.stringify(rs));
+  });
   await prueba('create_project rechaza nombres con rutas', async () => {
     for (const n of ['..\\fuera', 'C:\\x', 'a/b', '.oculto', '']) assert.strictEqual(P.nombreSeguro(n), null, n);
   });

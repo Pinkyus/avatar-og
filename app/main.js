@@ -740,6 +740,12 @@ ipcMain.handle('tablero-abrir', (_e, ruta) => {
   shell.openPath(ruta);
   return true;
 });
+// El PR de una corrida: la URL sale de lo guardado (nunca de la pagina) y se abre por open_in_browser
+ipcMain.handle('tablero-abrir-pr', async (_e, id) => {
+  const c = corridas.leer(String(id).replace(/[^\w-]/g, ''));
+  if (!c || !corridas.esPr(c.pr)) return false;
+  return (await require('./herramientas/web').handlers.open_in_browser({ target: c.pr })).ok;
+});
 ipcMain.handle('tablero-aprobar', (_e, { ruta, rel, sha256 }) => {
   try { builds.aprobar(ruta, rel, sha256); } catch (e) { traza('tablero-aprobar: ' + e.message); alTablero(); return false; }
   alTablero(); return true;

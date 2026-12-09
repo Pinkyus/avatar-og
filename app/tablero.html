@@ -362,6 +362,9 @@ function detalleCorrida(det, c) {
   const ev = ultEv.id === c.id ? ultEv.ev : [];
   resul = el('div', 'bloque', resultadoDe(c, ev)); transC = c;
   det.append(el('h2', '', 'Resultado'), resul);
+  // Lo que dejo en el repo (solo si la corrida fue en uno): texto de git, va con textContent como todo
+  if (Array.isArray(c.commits)) det.append(el('h2', '', 'Commits'), el('div', 'bloque', c.commits.length ? c.commits.join('\n') + (c.commits.length >= 10 ? '\n(solo los ultimos 10)' : '') : 'No hizo commits.'));
+  if (c.pr) { const b = el('button', 'acc', 'Abrir PR ' + c.pr.replace('https://github.com/', '')); b.onclick = () => tablero.abrirPr(c.id); det.append(b); }
   det.append(el('h2', '', 'Encargo'), el('div', 'bloque', c.prompt));
   // Con lo ultimo que se trajo: el bloque nace con su alto y el scroll se puede devolver
   trans = el('div', 'bloque'); transId = c.id;
