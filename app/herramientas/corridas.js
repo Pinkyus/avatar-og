@@ -149,7 +149,8 @@ function lanzar({ proyecto, prompt, modelo, tipo = 'corrida', retomar = null, li
     // Sus commits (los ultimos 10), tambien si la cancelaron. Llega despues del guardar final de abajo.
     if (c.inicio) git(c.ruta, ['log', '--no-show-signature', '--format=%h %s', '-n', '10', c.inicio + '..HEAD', '--'], (o) => {
       const a = leer(id);
-      if (a && o !== null) { a.commits = o.split('\n').filter(Boolean); guardar(a); }
+      // texto de la corrida: sin caracteres de control ni de formato (bidi, ancho cero) y corto
+      if (a && o !== null) { a.commits = o.split('\n').map((l) => l.replace(/[\p{Cc}\p{Cf}]/gu, '').slice(0, 200)).filter(Boolean); guardar(a); }
     });
     const actual = leer(id) || c;
     if (FINALES.has(actual.estado)) return;               // ya la cancelaron

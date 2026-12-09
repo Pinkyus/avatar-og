@@ -586,6 +586,18 @@ fs.writeFileSync(path.join(PROY, '.env'), 'CLAVE=secreta\n');
     const rs = corridas.leer(s.id);
     assert.ok(rs.estado === 'terminada' && !rs.inicio && !('commits' in rs) && !rs.pr, JSON.stringify(rs));
   });
+  await prueba('el asunto de un commit se guarda sin caracteres de control ni de formato y hasta 200', async () => {
+    const REPO = fs.mkdtempSync(path.join(os.tmpdir(), 'og-repo-asunto-'));
+    const g = (...a) => execFileSync('git', ['-C', REPO, '-c', 'user.name=prueba', '-c', 'user.email=prueba@ejemplo.test', ...a], { windowsHide: true });
+    g('init', '-q'); g('commit', '-q', '--allow-empty', '-m', 'antes');
+    const c = await correrFalsa(REPO, async (c) => {
+      await hasta(() => c.inicio);
+      g('commit', '-q', '--allow-empty', '-m', 'ar‮reg​la\u0007' + 'y'.repeat(300));
+    }, 'Listo.');
+    await hasta(() => (corridas.leer(c.id) || {}).commits);
+    const [l] = corridas.leer(c.id).commits;
+    assert.ok(/^[0-9a-f]+ arreglay+$/.test(l) && l.length === 200, JSON.stringify(l));
+  });
   await prueba('git de og no lanza lo que la corrida dejo en .git/config (log.showSignature + gpg.program)', async () => {
     const REPO = fs.mkdtempSync(path.join(os.tmpdir(), 'og-repo-gpg-'));
     const MARCA = path.join(REPO, 'MARCA');
