@@ -30,6 +30,8 @@ const vivas = new Map();   // id -> { proc, timer }
 const rutaDe = (id) => path.join(D.CORRIDAS, id);
 function leer(id) { return D.leerJSON(path.join(rutaDe(id), 'estado.json'), null); }
 function guardar(c) {
+  // un estado final ya escrito (ej. la cancelacion) no se pisa con un guardado de "corriendo" que llega despues
+  if (!FINALES.has(c.estado)) { const d = leer(c.id); if (d && FINALES.has(d.estado)) return; }
   fs.mkdirSync(rutaDe(c.id), { recursive: true });
   D.escribirJSON(path.join(rutaDe(c.id), 'estado.json'), c);
   try { deps.alCambiar(c); } catch {}
@@ -64,6 +66,15 @@ function normalizarModelo(m) {
   return null;
 }
 
+// Lo que produjo la corrida: sus commits (si la carpeta es un repo git) y el PR que nombro al terminar.
+// git va con execFile y argumentos: nada pasa por una consola. Fuera de un repo falla y no se anota nada.
+// El .git/config lo pudo tocar la corrida: nada de lo que ahi se configure lanza un programa (firmas, hooks, fsmonitor, pager).
+const GIT_SEGURO = ['-c', 'core.fsmonitor=false', '-c', 'core.pager=cat', '-c', 'log.showSignature=false', '-c', 'gpg.program=false', '-c', 'core.hooksPath=NUL'];
+const git = (ruta, args, cb) => execFile('git', [...GIT_SEGURO, '-C', ruta, ...args],
+  { windowsHide: true, timeout: 10000, env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' } }, (e, out) => cb(e ? null : String(out)));
+const PR = /https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+/;
+const esPr = (u) => typeof u === 'string' && (u.match(PR) || [])[0] === u;
+
 const activaEn = (ruta) => todas().find((c) => !FINALES.has(c.estado) && path.resolve(c.ruta).toLowerCase() === path.resolve(ruta).toLowerCase());
 
 function lanzar({ proyecto, prompt, modelo, tipo = 'corrida', retomar = null, limiteMs = 30 * 60000, extra = {}, alCerrar = null }) {
@@ -77,6 +88,8 @@ function lanzar({ proyecto, prompt, modelo, tipo = 'corrida', retomar = null, li
     modeloReal: null, ...extra,
   };
   guardar(c);
+  // Desde donde contar sus commits. No se guarda aca (pisaria una cancelacion): va con el proximo guardar.
+  git(proyecto.ruta, ['rev-parse', 'HEAD'], (o) => { if (o && /^[0-9a-f]{40}$/.test(o.trim())) c.inicio = o.trim(); });
   const args = ['-p', '--output-format', 'stream-json', '--verbose', '--model', modelo, '--dangerously-skip-permissions'];
   if (retomar) args.push('--resume', retomar);
   let proc;
@@ -135,6 +148,12 @@ function lanzar({ proyecto, prompt, modelo, tipo = 'corrida', retomar = null, li
     vivas.delete(id);
     deps.soltarPropio(proc.pid);
     eventos.end();
+    // Sus commits (los ultimos 10), tambien si la cancelaron. Llega despues del guardar final de abajo.
+    if (c.inicio) git(c.ruta, ['log', '--no-show-signature', '--format=%h %s', '-n', '10', c.inicio + '..HEAD', '--'], (o) => {
+      const a = leer(id);
+      // texto de la corrida: sin caracteres de control ni de formato (bidi, ancho cero) y corto
+      if (a && o !== null) { a.commits = o.split('\n').map((l) => l.replace(/[\p{Cc}\p{Cf}]/gu, '').slice(0, 200)).filter(Boolean); guardar(a); }
+    });
     const actual = leer(id) || c;
     if (FINALES.has(actual.estado)) return;               // ya la cancelaron
     c.terminada = new Date().toISOString();
@@ -143,6 +162,8 @@ function lanzar({ proyecto, prompt, modelo, tipo = 'corrida', retomar = null, li
     else if (resultado && !resultado.is_error && resultado.subtype === 'success') {
       c.resultado = String(resultado.result || '').slice(0, 6000);
       c.estado = pregunta(c.resultado) ? 'pregunto' : 'terminada';
+      const pr = c.resultado.match(PR);
+      if (pr) c.pr = pr[0];
     } else {
       c.estado = 'fallo';
       c.error = String((resultado && resultado.result) || errTxt || `salio con codigo ${code}`).slice(0, 1500);
@@ -286,6 +307,6 @@ function create_project({ name, description }) {
 
 module.exports = {
   handlers: { spawn_run, run_status, cancel_run, list_projects, create_project },
-  configurar, recuperar, lanzar, todas, leer, cancelar, activaEn, normalizarModelo, duracion, ESTADOS, FINALES,
+  configurar, recuperar, lanzar, todas, leer, cancelar, activaEn, normalizarModelo, duracion, esPr, ESTADOS, FINALES,
   marcarUltima: (id) => { ultimaLanzada = id; },
 };

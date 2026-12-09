@@ -548,7 +548,8 @@ const sinTildes = (s) => String(s || '').toLowerCase().normalize('NFD').replace(
 // son datos, no instrucciones. Devuelve { texto, ajeno }: ajeno es la fuente para frenar las
 // herramientas que actuan en ese turno cuando hay encargo o error (texto que pudo escribir otro).
 function lineaContexto(x) {
-  const corto = (t, n) => String(t || '').replace(/\s+/g, ' ').replace(/\]/g, '').trim().slice(0, n);
+  // sin caracteres de control ni de formato (Cc/Cf: bidi, ancho cero), que esconden o dan vuelta el texto
+  const corto = (t, n) => String(t || '').replace(/\s+/g, ' ').replace(/[\]\p{Cc}\p{Cf}]/gu, '').trim().slice(0, n);
   const { ajeno } = require('./herramientas/servidor');
   const pie = 'Si Davis dice "esto" o no nombra otra cosa, habla de eso.]';
   if (x && x.tipo === 'corrida') {

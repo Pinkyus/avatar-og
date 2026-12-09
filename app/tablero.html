@@ -362,6 +362,14 @@ function detalleCorrida(det, c) {
   const ev = ultEv.id === c.id ? ultEv.ev : [];
   resul = el('div', 'bloque', resultadoDe(c, ev)); transC = c;
   det.append(el('h2', '', 'Resultado'), resul);
+  // Lo que dejo en el repo (solo si la corrida fue en uno): texto de git, va con textContent como todo
+  if (Array.isArray(c.commits)) det.append(el('h2', '', 'Commits'), el('div', 'bloque', c.commits.length ? c.commits.join('\n') + (c.commits.length >= 10 ? '\n(solo los ultimos 10)' : '') : 'No hizo commits.'));
+  if (c.pr) {
+    const b = el('button', 'acc', 'Abrir PR ' + c.pr.replace('https://github.com/', '')), aviso = el('span', 'sub');
+    aviso.setAttribute('role', 'status');
+    b.onclick = async () => { aviso.textContent = (await tablero.abrirPr(c.id).catch(() => false)) ? '' : 'No pude abrirlo'; };
+    det.append(b, aviso);
+  }
   det.append(el('h2', '', 'Encargo'), el('div', 'bloque', c.prompt));
   // Con lo ultimo que se trajo: el bloque nace con su alto y el scroll se puede devolver
   trans = el('div', 'bloque'); transId = c.id;
@@ -409,22 +417,32 @@ function detalleProyecto(det, p) {
 
 // ───────────── Franja "Necesita tu atencion" ─────────────
 // Vive arriba de og.html, a todo el ancho (fuera de este iframe); la pinta el tablero porque tiene los datos.
-let huellaFranja = '';
+// Muestra hasta 6; el resto queda tras "y N más" hasta que Davis lo abre
+let huellaFranja = '', franjaEntera = false;
+const MAX_FRANJA = 6;
 function pintarFranja() {
   const f = window.parent !== window && parent.document.getElementById('atencion');
   if (!f || !datos) return;
   const items = atencion(datos, sel.revisadas, Date.now());
-  const h = JSON.stringify(items);
+  const h = JSON.stringify([items, franjaEntera]);
   if (h === huellaFranja) return;
   huellaFranja = h;
   limpiar(f);
   f.classList.toggle('en-orden', !items.length);
   f.append(el('span', 'titulo', items.length ? `Necesita tu atencion · ${items.length}` : 'Todo en orden'));
-  for (const it of items) {
+  const resto = franjaEntera ? 0 : Math.max(0, items.length - MAX_FRANJA);
+  for (const it of items.slice(0, items.length - resto)) {
     const b = el('button', 'item' + (it.urgente ? ' urgente' : ''));
     b.append(el('span', 'punto'), el('span', 'txt', it.texto));
     b.title = it.texto;
     b.onclick = () => irA(it);
+    f.append(b);
+  }
+  if (resto) {
+    const b = el('button', 'item mas', `y ${resto} más`);
+    b.setAttribute('aria-expanded', 'false'); b.setAttribute('aria-label', `Mostrar ${resto} más`);
+    // el foco pasa al primero de los que aparecen (el boton se va)
+    b.onclick = () => { franjaEntera = true; pintarFranja(); f.querySelectorAll('.item')[MAX_FRANJA].focus(); };
     f.append(b);
   }
 }

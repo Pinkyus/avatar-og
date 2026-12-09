@@ -39,12 +39,13 @@ contextBridge.exposeInMainWorld('og', {
 });
 
 // El tablero (tablero.html) va dentro de esta ventana, en un iframe: este es su
-// puente. Solo lectura, salvo cancelar una corrida, aprobar una spec y abrir una carpeta.
+// puente. Solo lectura, salvo cancelar una corrida, aprobar una spec y abrir una carpeta o el PR de una corrida.
 contextBridge.exposeInMainWorld('tablero', {
   datos: () => ipcRenderer.invoke('tablero-datos'),
   eventos: (id) => ipcRenderer.invoke('tablero-eventos', id),
   cancelar: (id) => ipcRenderer.invoke('tablero-cancelar', id),
   aprobar: (ruta, rel, sha256) => ipcRenderer.invoke('tablero-aprobar', { ruta, rel, sha256 }),
   abrir: (ruta) => ipcRenderer.invoke('tablero-abrir', ruta),
+  abrirPr: (id) => ipcRenderer.invoke('tablero-abrir-pr', id),
   alCambiar: (fn) => ipcRenderer.on('tablero-cambio', () => fn()),
 });

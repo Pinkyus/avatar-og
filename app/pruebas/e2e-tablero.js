@@ -31,7 +31,8 @@ fs.mkdirSync(CORR, { recursive: true });
 const otra = (id, datos) => { fs.mkdirSync(path.join(DATOS, 'corridas', id), { recursive: true });
   fs.writeFileSync(path.join(DATOS, 'corridas', id, 'estado.json'), JSON.stringify({ id, tipo: 'corrida', modelo: 'haiku', tokens: { entrada: 900, salida: 40 }, ...datos })); };
 const hace = (min) => new Date(Date.now() - min * 60000).toISOString();
-otra('20261207-000001-huerto', { proyecto: 'huerto-demo', ruta: HUERTO, estado: 'terminada', prompt: 'Medir la humedad de las macetas', creada: hace(90), terminada: hace(60) });
+otra('20261207-000001-huerto', { proyecto: 'huerto-demo', ruta: HUERTO, estado: 'terminada', prompt: 'Medir la humedad de las macetas', creada: hace(90), terminada: hace(60),
+  commits: ['a1b2c3d Riego <b>por goteo</b>'], pr: 'https://github.com/demo/huerto-demo/pull/7' });   // lo que produjo: el texto de git no se interpreta
 otra('20261201-000002-vieja', { proyecto: 'taller-demo', ruta: TALLER, estado: 'terminada', prompt: 'Ordenar las herramientas', creada: hace(9000), terminada: hace(8990) });
 const suelta = () => otra('20261207-000003-suelta', { proyecto: 'notas-sueltas', ruta: dir('notas-sueltas'), estado: 'corriendo', prompt: 'Resumir las notas de la semana', creada: hace(5) });
 suelta();
@@ -128,15 +129,20 @@ const PASOS = [
     const r = { bloques: bs.length, resultado: bs[0].textContent, encargo: [a, enc2.scrollTop], faltaEventos: ev2.scrollHeight - ev2.scrollTop - ev2.clientHeight, franja: franja() };
     veredicto('P4', a > 0 && r.bloques === 3 && r.resultado.includes('se cayo') && r.encargo[0] === r.encargo[1] && r.faltaEventos <= 8 && !r.franja.includes('fallo'), r);
   })()`,
-  // 5) desde la franja se abre la terminada sin revisar; al volver ya no pide atencion y paso al historial
+  // 5) desde la franja se abre la terminada sin revisar (con sus commits y su PR); al volver ya no pide atencion y paso al historial
   `(async () => { ${PRE}
     ir('inicio'); await d(300);
     [...parent.document.querySelectorAll('#atencion .item')].find((b) => b.textContent.includes('sin revisar')).click(); await d(300);
     const enDetalle = actual === 'detalle' && document.querySelector('#detalle-det h1').textContent;
+    const commits = bl('detalle')[1].textContent, negrita = !!document.querySelector('#detalle-det .bloque b');
+    const prB = [...document.querySelectorAll('#detalle-det button.acc')].find((b) => b.textContent.startsWith('Abrir PR')), pr = prB && prB.textContent;
+    // si main no lo pudo abrir, lo dice (puente falso: ningun navegador se abre en la prueba)
+    const puente = window.tablero; window.tablero = { ...puente, abrirPr: async () => false };
+    prB.click(); await d(100); const noPudo = prB.nextElementSibling.textContent; window.tablero = puente;
     document.querySelector('#detalle-det button.volver').click(); await d(4500);
     const hist = document.querySelector('#inicio details.historial');
-    const r = { enDetalle, actual, franja: franja(), huerto: tarjeta('huerto-demo') && tarjeta('huerto-demo').querySelectorAll('.fila').length, historial: hist.querySelectorAll('.fila').length };
-    veredicto('P5', r.enDetalle === 'Corrida en huerto-demo' && r.actual === 'inicio' && !r.franja.includes('sin revisar') && r.huerto === 0 && r.historial === 3, r);   // la vieja, la de huerto y la que fallo en P4
+    const r = { enDetalle, commits, negrita, pr, noPudo, actual, franja: franja(), huerto: tarjeta('huerto-demo') && tarjeta('huerto-demo').querySelectorAll('.fila').length, historial: hist.querySelectorAll('.fila').length };
+    veredicto('P5', r.enDetalle === 'Corrida en huerto-demo' && r.commits === 'a1b2c3d Riego <b>por goteo</b>' && !r.negrita && r.pr === 'Abrir PR demo/huerto-demo/pull/7' && r.noPudo === 'No pude abrirlo' && r.actual === 'inicio' && !r.franja.includes('sin revisar') && r.huerto === 0 && r.historial === 3, r);   // la vieja, la de huerto y la que fallo en P4
   })()`,
   // 6) chat contextual: se elige un proyecto, el chip dice "sobre: huerto-demo", el mensaje se va con ese
   //    contexto (lo revisa el log al final) y al quitar el chip se suelta la seleccion
@@ -173,8 +179,31 @@ const PASOS = [
     const antes = sobre();
     D.getElementById('caja').value = 'y esto?'; D.getElementById('btnEnviar').click();
     await d(4000);
-    const r = { antes, despues: sobre() };
-    veredicto('P8', r.antes === 'sobre: corrida en ninguna-parte' && r.despues === '', r);
+    const despues = sobre();
+    // si Davis elige otra cosa mientras tanto, el aviso (con el id de la que se fue) no le quita el chip nuevo
+    parent.ponerContexto({ tipo: 'corrida', id: '20261207-999999-borrada', titulo: 'corrida en ninguna-parte' });
+    D.getElementById('caja').value = 'y esto otro?'; D.getElementById('btnEnviar').click();
+    parent.ponerContexto({ tipo: 'proyecto', id: datos.proyectos.find((p) => p.nombre === 'huerto-demo').ruta, titulo: 'huerto-demo' });
+    await d(4000);
+    const r = { antes, despues, otraElegida: sobre() };
+    D.getElementById('btnSoltar').click();
+    veredicto('P8', r.antes === 'sobre: corrida en ninguna-parte' && r.despues === '' && r.otraElegida === 'sobre: huerto-demo', r);
+  })()`,
+  // 9) franja con mas de 6: muestra 6 y "y N más", que abre el resto; una corrida elegida (turno ajeno) avisa una sola vez
+  `(async () => { ${PRE}
+    const D = parent.document, real = datos, items = () => [...D.querySelectorAll('#atencion .item')].map((b) => b.textContent);
+    datos = { ...real, specs: [...real.specs, ...Array.from({ length: 6 }, (_, i) => ({ ruta: 'x' + i, rel: 'r', estado: 'pendiente', proyecto: 'demo-' + i }))] };
+    pintarFranja();
+    const antes = items();
+    const masB = D.querySelector('#atencion .item.mas'), aria = [masB.getAttribute('aria-expanded'), masB.getAttribute('aria-label')];
+    masB.click();
+    const despues = items(), foco = D.activeElement.textContent;
+    datos = real; pintarFranja();
+    abrirCorrida(datos.corridas.find((c) => c.id === '${ID}')); await d(300);
+    for (const t of ['que paso?', 'y ahora?']) { D.getElementById('caja').value = t; D.getElementById('btnEnviar').click(); await d(3500); }
+    const avisos = [...D.querySelectorAll('#hilo .msg.og')].filter((m) => m.textContent.includes("og no guarda memoria hasta 'empezar de cero'")).length;
+    const r = { antes: antes.length, mas: antes[antes.length - 1], aria, despues: despues.length, foco, avisos };
+    veredicto('P9', r.antes === 7 && r.mas === 'y 2 más' && r.aria.join() === 'false,Mostrar 2 más' && r.despues === 8 && !despues.some((t) => t.startsWith('y ')) && r.foco === despues[6] && r.avisos === 1, r);
   })()`,
 ];
 
