@@ -13,15 +13,40 @@
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html, body { height: 100%; background: var(--fondo); color: var(--texto); overflow: hidden;
                font-family: 'Segoe UI', system-ui, sans-serif; font-size: 14px; }
-  /* un solo panel: barra arriba; a la izquierda el orbe y el tablero; a la derecha el chat, siempre visible */
-  body { display: grid; grid-template-columns: minmax(0, 1fr) clamp(320px, 32vw, 440px); grid-template-rows: auto minmax(0, 1fr);
-         background: radial-gradient(ellipse 60% 45% at 38% 30%, rgba(var(--azul), 0.07), transparent 70%), var(--fondo); }
-  #centro { grid-row: 2; grid-column: 1; display: flex; flex-direction: column; min-height: 0; padding: 0 0 14px 16px; gap: 10px; }
-  #orbe { display: block; width: 100%; flex: 2 1 0; min-height: 150px; }
-  #marcoTablero { flex: 3 1 0; min-height: 0; display: flex; flex-direction: column; border: 1px solid rgba(var(--azul), 0.16);
+  /* un tablero con un chat: barra arriba (orbe chico en la esquina), la franja de atencion a todo el ancho,
+     el tablero al centro y el chat a la derecha, siempre visible */
+  body { display: grid; grid-template-columns: minmax(0, 1fr) clamp(320px, 30vw, 420px); grid-template-rows: auto auto minmax(0, 1fr);
+         background: radial-gradient(ellipse 50% 35% at 30% 0%, rgba(var(--azul), 0.06), transparent 70%), var(--fondo); }
+  #centro { grid-row: 3; grid-column: 1; display: flex; flex-direction: column; min-height: 0; padding: 0 0 14px 16px; }
+  #orbe { display: block; width: 44px; height: 44px; flex: none; margin: -6px 0; transition: width .35s ease, height .35s ease; }
+  body.en-llamada #orbe { width: 88px; height: 88px; }   /* en llamada el orbe es lo que se mira: al doble */
+  @media (prefers-reduced-motion: reduce) { #orbe { transition: none; } }
+  #marcoTablero { flex: 1; min-height: 0; display: flex; flex-direction: column; border: 1px solid rgba(var(--azul), 0.16);
                   border-radius: 12px; overflow: hidden; background: #07080c; box-shadow: 0 0 24px rgba(var(--azul), 0.05) inset; }
   #marcoTablero iframe { flex: 1; width: 100%; border: 0; display: block; }
-  body.sin-tablero #marcoTablero { display: none; }
+  /* sin tablero (lo escondio Davis, o el panel compacto al despertar): el chat ocupa todo */
+  body.sin-tablero { grid-template-columns: minmax(0, 1fr); }
+  body.sin-tablero #centro, body.sin-tablero #atencion { display: none; }
+  body.sin-tablero #abajo { grid-column: 1; margin-left: 16px; }
+  /* franja "Necesita tu atencion": la pinta el tablero (tablero.html) con sus datos */
+  #atencion { grid-row: 2; grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 16px 10px;
+              padding: 6px 10px; max-height: 70px; overflow-y: auto; border-radius: 10px;
+              border: 1px solid rgba(240, 110, 94, 0.4); background: rgba(48, 16, 16, 0.45); }
+  #atencion:empty { display: none; }
+  #atencion.en-orden { border-color: rgba(123, 211, 137, 0.25); background: rgba(123, 211, 137, 0.04); }
+  #atencion .titulo { font-size: 10.5px; letter-spacing: 2px; text-transform: uppercase; color: #f0a58c; margin-right: 6px; white-space: nowrap; }
+  #atencion.en-orden .titulo { color: #7bd389; }
+  #atencion.en-orden .titulo::before { content: ''; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #7bd389; margin-right: 8px; }
+  #atencion .item { display: inline-flex; align-items: center; gap: 7px; height: 24px; max-width: 320px; padding: 0 10px 0 8px; border-radius: 12px;
+                    border: 1px solid rgba(240, 192, 80, 0.3); background: rgba(240, 192, 80, 0.07); color: var(--texto);
+                    font: inherit; font-size: 12px; cursor: pointer; }
+  #atencion .item:hover { background: rgba(240, 192, 80, 0.16); }
+  #atencion .item .txt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #atencion .item .punto { width: 7px; height: 7px; border-radius: 50%; background: #f0c050; flex: none; }
+  #atencion .item.urgente { border-color: rgba(240, 110, 94, 0.45); background: rgba(240, 110, 94, 0.1); }
+  #atencion .item.urgente:hover { background: rgba(240, 110, 94, 0.2); }
+  #atencion .item.urgente .punto { background: #f06e5e; }
+  #atencion .item:focus-visible { outline: 2px solid rgba(var(--azul), 0.8); outline-offset: 1px; }
   #btnTablero[aria-pressed="true"] { background: rgba(var(--azul), 0.16); color: rgba(var(--azul), 0.95); }
   .rotulo { font-size: 10.5px; letter-spacing: 3px; text-transform: uppercase; color: var(--tenue); padding: 2px 2px 0; }
   ::-webkit-scrollbar { width: 6px; }
@@ -30,7 +55,7 @@
   ::-webkit-scrollbar-thumb:hover { background: rgba(var(--azul), 0.45); }
 
   /* barra de arriba */
-  #barra { grid-column: 1 / -1; display: flex; align-items: center; padding: 14px 16px; gap: 8px; z-index: 5; }
+  #barra { grid-column: 1 / -1; display: flex; align-items: center; padding: 12px 16px; gap: 8px; z-index: 5; }
   #nombre { letter-spacing: 6px; font-size: 11px; font-weight: 300; color: var(--tenue); text-transform: uppercase; }
   #espacio { flex: 1; }
   /* chip del oido: dice si og te esta escuchando ("Oye og"); un clic pausa o reanuda */
@@ -48,6 +73,9 @@
   .chip.pausado .punto, .chip.apagado .punto { background: rgba(207, 227, 243, 0.35); }
   .chip.preparando .punto { background: #e8b44c; animation: latido 1.2s ease-in-out infinite; }
   .chip.problema { color: #f0a58c; border-color: rgba(240, 165, 140, 0.35); }
+  /* chip del modo critico: visible mientras Davis lo tenga activado */
+  #chipCritico { height: 20px; margin-left: 8px; cursor: default; text-transform: none; letter-spacing: 0.5px; color: #e8b44c; border-color: rgba(232, 180, 76, 0.4); background: rgba(232, 180, 76, 0.08); }
+  #chipCritico[hidden] { display: none; }
   .chip.problema .punto { background: #f0806a; }
   @keyframes latido { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.35; transform: scale(0.75); } }
   @media (prefers-reduced-motion: reduce) { .chip .punto { animation: none !important; } }
@@ -69,7 +97,7 @@
   #menu .valor { color: var(--tenue); font-size: 12px; }
 
   /* conversacion: la columna de la derecha */
-  #abajo { grid-row: 2; grid-column: 2; min-height: 0; z-index: 4; margin: 0 16px 14px 12px; padding: 10px 12px 10px;
+  #abajo { grid-row: 3; grid-column: 2; min-height: 0; z-index: 4; margin: 0 16px 14px 12px; padding: 10px 12px 10px;
            display: flex; flex-direction: column; gap: 8px; border: 1px solid rgba(var(--azul), 0.16); border-radius: 12px;
            background: rgba(10, 14, 22, 0.55); }
   #hilo { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding: 18px 2px 4px;
@@ -84,6 +112,14 @@
   .msg code { font-family: Consolas, monospace; font-size: 12.5px; background: rgba(var(--azul), 0.12); border-radius: 4px; padding: 0 4px; }
 
   #entrada { display: flex; gap: 8px; align-items: flex-end; }
+  /* chip "sobre: ...": lo elegido en el tablero viaja con cada mensaje hasta que se quita */
+  #sobre { align-self: flex-start; display: inline-flex; align-items: center; gap: 4px; max-width: 100%; height: 26px; padding: 0 4px 0 11px;
+           border-radius: 13px; border: 1px solid rgba(var(--azul), 0.35); background: rgba(var(--azul), 0.1); color: var(--texto); font-size: 12px; }
+  #sobre[hidden] { display: none; }
+  #sobre .txt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #sobre button { width: 20px; height: 20px; flex: none; border: 0; border-radius: 50%; background: none; color: rgba(var(--azul), 0.8); font: inherit; font-size: 15px; line-height: 1; cursor: pointer; }
+  #sobre button:hover { background: rgba(var(--azul), 0.2); color: #fff; }
+  #sobre button:focus-visible { outline: 2px solid rgba(var(--azul), 0.8); outline-offset: 1px; }
   #caja { flex: 1; resize: none; height: 40px; max-height: 120px; padding: 10px 12px; border-radius: 10px;
           border: 1px solid rgba(var(--azul), 0.2); background: rgba(10, 14, 22, 0.85); color: var(--texto); font: inherit; }
   #caja:focus { outline: none; border-color: rgba(var(--azul), 0.55); }
@@ -145,6 +181,7 @@
 </head>
 <body>
 <div id="barra">
+  <canvas id="orbe" aria-hidden="true"></canvas>
   <div id="nombre">og</div>
   <button class="chip" id="chipOido" title="" aria-live="polite"><span class="punto" aria-hidden="true"></span><span class="txt">Oye og</span></button>
   <div id="espacio"></div>
@@ -171,23 +208,25 @@
   <label>Leer en voz alta lo de Telegram <input type="checkbox" id="optVoz"></label>
   <label>Volumen <input type="range" id="optVolumen" min="0" max="1" step="0.05"></label>
   <hr>
-  <button id="btnTablero2">Mostrar u ocultar el tablero <span class="valor">corridas, sesiones…</span></button>
+  <button id="btnTablero2">Mostrar u ocultar el tablero <span class="valor">proyectos, corridas…</span></button>
   <button id="btnNueva">Conversacion nueva <span class="valor">chat</span></button>
   <button id="btnParar">Parar a og <span class="valor">Esc</span></button>
   <hr>
   <button id="btnSalir">Cerrar og</button>
 </div>
 
+<div id="atencion" role="region" aria-label="Necesita tu atencion" aria-live="polite"></div>
+
 <div id="centro">
-  <canvas id="orbe" aria-hidden="true"></canvas>
   <section id="marcoTablero" aria-label="Tablero">
-    <iframe id="tablero" src="tablero.html" title="Tablero: corridas, sesiones, memoria, specs, proyectos, uso"></iframe>
+    <iframe id="tablero" src="tablero.html" title="Tablero: proyectos y corridas, sesiones, memoria, specs, uso"></iframe>
   </section>
 </div>
 
 <div id="abajo" role="region" aria-label="Conversacion con og">
-  <div class="rotulo">conversacion</div>
+  <div class="rotulo">conversacion<span class="chip" id="chipCritico" hidden title="Modo crítico: di «desactiva la skill crítico» para salir">crítico</span></div>
   <div id="hilo" aria-live="polite"></div>
+  <div id="sobre" hidden><span class="txt"></span><button id="btnSoltar" title="Quitar: el chat deja de hablar de esto" aria-label="Quitar el contexto del tablero">×</button></div>
   <div id="entrada">
     <textarea id="caja" rows="1" placeholder="Escribele a og..." aria-label="Mensaje para og"></textarea>
     <button class="boton" id="btnLlamar" title="Llamar a og (hablarle por voz)" aria-label="Llamar a og">
@@ -208,6 +247,8 @@ import { crearOrbe } from './orbe.js';
 
 const $ = (id) => document.getElementById(id);
 const orbe = crearOrbe($('orbe'));
+// orbe.js se ajusta con el resize de la ventana; el canvas tambien cambia solo (llamada)
+new ResizeObserver(() => dispatchEvent(new Event('resize'))).observe($('orbe'));
 
 // ───────────────────────── estado general ─────────────────────────
 const st = { enLlamada: false, pensandoFuera: false, pensandoChat: false, rotando: false };
@@ -329,6 +370,7 @@ function tarjetaSpec(t) {
     det.append(sum, el('div', 'cuerpo', s.cuerpo));
     d.append(det);
   }
+  if (t.nota) d.append(el('div', 'cuerpo', t.nota));
   const pie = el('div', 'pie');
   const comentar = el('button', '', 'Comentar una seccion');
   comentar.onclick = () => { caja.value = 'Sobre la seccion '; caja.focus(); };
@@ -336,8 +378,8 @@ function tarjetaSpec(t) {
   aprobar.disabled = t.estado === 'aprobada';
   aprobar.onclick = async () => {
     aprobar.disabled = true;
-    const r = await og.aprobarSpec(t.ruta, t.rel);
-    if (!r.ok) { aprobar.disabled = false; aprobar.textContent = 'No se pudo'; }
+    const r = await og.aprobarSpec(t.ruta, t.rel, t.sha256);
+    if (!r.ok) { aprobar.disabled = false; aprobar.textContent = /cambio/.test(r.error || '') ? 'Cambio: revisala' : 'No se pudo'; }
   };
   pie.append(comentar, aprobar);
   d.append(pie);
@@ -348,21 +390,29 @@ const acciones = new Map();
 function tarjetaAccion(t) {
   const d = el('div', 'tarjeta accion');
   const h = el('h4');
-  h.append(el('span', '', t.titulo), el('span', 'estado-doc pendiente', 'en unos segundos'));
+  // Lo que llego por "Oye og" no sale solo: espera el clic en Hacer (sin cuenta regresiva)
+  h.append(el('span', '', t.titulo), el('span', 'estado-doc pendiente', t.confirmar ? 'espera tu clic' : 'en unos segundos'));
   const barra = el('div', 'barra'); const i = el('i'); barra.append(i);
   const pie = el('div', 'pie');
   const cancelar = el('button', '', 'Cancelar');
   cancelar.onclick = () => { og.cancelarAccion(t.id); cancelar.disabled = true; };
   pie.append(cancelar);
+  let hacer = null;
+  if (t.confirmar) {
+    hacer = el('button', 'primario', 'Hacer');
+    hacer.onclick = () => { og.confirmarAccion(t.id); hacer.disabled = cancelar.disabled = true; };
+    pie.append(hacer);
+  }
   d.append(h, el('div', 'detalle', t.detalle), barra, pie);
   agregarTarjeta(d);
-  acciones.set(t.id, { d, h, cancelar, barra });
-  requestAnimationFrame(() => { i.style.transitionDuration = t.ms + 'ms'; i.style.width = '0%'; });
+  acciones.set(t.id, { d, h, cancelar, hacer, barra });
+  if (!t.confirmar) requestAnimationFrame(() => { i.style.transitionDuration = t.ms + 'ms'; i.style.width = '0%'; });
 }
 function finAccion(m) {
   const a = acciones.get(m.id);
   if (!a) return;
   a.cancelar.remove();
+  if (a.hacer) a.hacer.remove();
   a.barra.remove();
   a.h.lastChild.textContent = m.texto === 'Cancelado.' ? 'cancelada' : 'hecha';
   a.h.lastChild.className = 'estado-doc ' + (m.texto === 'Cancelado.' ? 'reemplazada' : 'aprobada');
@@ -379,6 +429,11 @@ function tarjeta(t) {
 
 // ───────────────────────── chat escrito ─────────────────────────
 const caja = $('caja');
+// Lo elegido en el tablero (una corrida o un proyecto): lo pone tablero.html y viaja con cada mensaje
+let sobre = null;
+window.ponerContexto = (c) => { sobre = c; $('sobre').hidden = false; $('sobre').querySelector('.txt').textContent = 'sobre: ' + c.titulo; $('sobre').title = 'og sabe que hablas de ' + c.titulo; };
+function soltarSobre() { sobre = null; $('sobre').hidden = true; $('tablero').contentWindow.soltarContexto?.(); }
+$('btnSoltar').onclick = () => { soltarSobre(); caja.focus(); };
 let ocupado = false, burbujaChat = null;
 async function mandar() {
   const texto = caja.value.trim();
@@ -388,7 +443,7 @@ async function mandar() {
   ocupado = true; st.pensandoChat = true; actualizarOrbe();
   burbujaChat = null;
   let r;
-  try { r = await og.preguntar(texto); } catch (e) { r = 'Se me cayo algo: ' + e.message; }
+  try { r = await og.preguntar(texto, sobre && { tipo: sobre.tipo, id: sobre.id }); } catch (e) { r = 'Se me cayo algo: ' + e.message; }
   st.pensandoChat = false; actualizarOrbe();
   if (r === null) { if (burbujaChat) cambiarTexto(burbujaChat, burbujaChat.textContent + ' …'); separador('la frenaste'); }
   else if (burbujaChat) cambiarTexto(burbujaChat, r);
@@ -573,6 +628,7 @@ og.alRecibir((m) => {
   switch (m.tipo) {
     case 'llamada':
       st.enLlamada = m.valor;
+      document.body.classList.toggle('en-llamada', m.valor);
       $('btnLlamar').classList.toggle('activo', m.valor);
       $('btnLlamar').title = m.valor ? 'Colgar' : 'Llamar a og (hablarle por voz)';
       if (m.valor) empezarMicrofono().catch((e) => { console.log('microfono: ' + e); estado('no pude abrir el microfono'); });
@@ -592,11 +648,13 @@ og.alRecibir((m) => {
     case 'interrupcion-fin': finCorte(m.decision); break;
     case 'despertada': sonidoDespertar(); estado('te escucho'); break;
     case 'despertar-estado': pintarChip(m.valor); break;
+    case 'critico': $('chipCritico').hidden = !m.activo; break;
     case 'visible': orbe.pausar(!m.valor); break;
     case 'pensar': st.pensandoFuera = m.valor; actualizarOrbe(); break;
     case 'decir': encolar(m.audio, m.urgente); break;          // frase de la llamada, o un aviso
     case 'tarjeta': tarjeta(m.tarjeta); break;
     case 'accion-fin': finAccion(m); break;
+    case 'sin-contexto': soltarSobre(); break;   // lo elegido ya no existe
     case 'cerebro': st.rotando = m.estado === 'rotando'; if (st.rotando) estado('renovando mi contexto'); else if (!st.enLlamada) estado(''); actualizarOrbe(); break;
     case 'ajustes': pintarAjustes(m.valor); break;
     case 'hablar': callar(); encolar(m.audio); break;          // nota de voz de Telegram
@@ -717,7 +775,6 @@ function aplicarTablero() {
   const reanuda = marco.dataset.quieto === 'si' && !quieto;
   marco.dataset.quieto = quieto ? 'si' : '';   // antes de refrescar: refrescar() no hace nada si sigue quieto
   if (reanuda) marco.contentWindow.refrescar?.();
-  dispatchEvent(new Event('resize'));   // el orbe toma el alto que dejo el tablero
 }
 function alternarTablero(v = !tableroVisible) { tableroVisible = v; aplicarTablero(); }
 og.alRecibir((m) => {

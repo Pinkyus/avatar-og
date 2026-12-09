@@ -7,7 +7,7 @@ contextBridge.exposeInMainWorld('og', {
 
   // chat escrito
   historial: () => ipcRenderer.invoke('chat-historial'),
-  preguntar: (texto) => ipcRenderer.invoke('chat-preguntar', texto),
+  preguntar: (texto, sobre) => ipcRenderer.invoke('chat-preguntar', texto, sobre),   // sobre: lo elegido en el tablero {tipo, id}
   nuevaConversacion: () => ipcRenderer.send('chat-nueva'),
 
   // llamada
@@ -28,7 +28,8 @@ contextBridge.exposeInMainWorld('og', {
 
   // tarjetas: cancelar una accion antes de que ocurra, aprobar una spec
   cancelarAccion: (id) => ipcRenderer.send('cancelar-accion', id),
-  aprobarSpec: (ruta, rel) => ipcRenderer.invoke('aprobar-spec', { ruta, rel }),
+  confirmarAccion: (id) => ipcRenderer.send('confirmar-accion', id),
+  aprobarSpec: (ruta, rel, sha256) => ipcRenderer.invoke('aprobar-spec', { ruta, rel, sha256 }),
 
   // ajustes y ventanas
   ajustes: () => ipcRenderer.invoke('ajustes'),
@@ -43,7 +44,7 @@ contextBridge.exposeInMainWorld('tablero', {
   datos: () => ipcRenderer.invoke('tablero-datos'),
   eventos: (id) => ipcRenderer.invoke('tablero-eventos', id),
   cancelar: (id) => ipcRenderer.invoke('tablero-cancelar', id),
-  aprobar: (ruta, rel) => ipcRenderer.invoke('tablero-aprobar', { ruta, rel }),
+  aprobar: (ruta, rel, sha256) => ipcRenderer.invoke('tablero-aprobar', { ruta, rel, sha256 }),
   abrir: (ruta) => ipcRenderer.invoke('tablero-abrir', ruta),
   alCambiar: (fn) => ipcRenderer.on('tablero-cambio', () => fn()),
 });

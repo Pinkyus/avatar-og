@@ -104,7 +104,7 @@ el botón de cuadritos lo muestra u oculta, y "Tablero" de la bandeja (o
 | `og.html`, `orbe.js` | El panel: barra, orbe + tablero a la izquierda, chat con tarjetas a la derecha |
 | `preload-og.js` | Puente del panel con main.js (`og` y `tablero`) |
 | `tablero.html` | El tablero de seis pestañas (va en un iframe dentro de `og.html`) |
-| `herramientas/catalogo.js` | Las 34 herramientas que ve el cerebro |
+| `herramientas/catalogo.js` | Las 35 herramientas que ve el cerebro |
 | `herramientas/og-mcp.js` | El servidor MCP que reenvía a og |
 | `herramientas/servidor.js` | Freno de contenido ajeno, memoria protegida, preparar acciones |
 | `herramientas/*.js` | Sesiones, corridas, builds, código, web, pantalla, memoria, uso, conexiones |

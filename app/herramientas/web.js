@@ -7,6 +7,7 @@ const { BrowserWindow, session, shell } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const P = require('./proyectos');
+const { crearProxy, destinoPublico } = require('./red');
 
 const MAX_TEXTO = 8000;
 
@@ -17,21 +18,33 @@ function urlValida(u) {
   } catch { return null; }
 }
 
+// Todo lo que pide la pagina (y cada redireccion) sale por el proxy de red.js:
+// nada llega a localhost ni a la red local. "<-loopback>" quita la excepcion que
+// Chromium hace sola para localhost, asi eso tambien pasa por el proxy.
 let sesionWeb = null;
 function sesion() {
   if (sesionWeb) return sesionWeb;
-  sesionWeb = session.fromPartition('og-web');          // sin "persist:": nada queda guardado
-  sesionWeb.setPermissionRequestHandler((_wc, _p, cb) => cb(false));
-  sesionWeb.on('will-download', (e) => e.preventDefault());
+  sesionWeb = (async () => {
+    const puerto = await crearProxy().iniciar();
+    const s = session.fromPartition('og-web');          // sin "persist:": nada queda guardado
+    await s.setProxy({ proxyRules: `127.0.0.1:${puerto}`, proxyBypassRules: '<-loopback>' });
+    s.setPermissionRequestHandler((_wc, _p, cb) => cb(false));
+    s.on('will-download', (e) => e.preventDefault());
+    return s;
+  })();
+  sesionWeb.catch(() => { sesionWeb = null; });
   return sesionWeb;
 }
 
 async function conPagina(url, fn, { ancho = 1280, alto = 900 } = {}) {
+  // aviso claro; el proxy igual revisa todo lo demas (subrecursos, redirecciones)
+  if (!(await destinoPublico(new URL(url).hostname))) throw new Error('esa direccion es de este PC o de la red local, y ahi no entro');
   const w = new BrowserWindow({
     show: false, width: ancho, height: alto,
-    webPreferences: { session: sesion(), sandbox: true, contextIsolation: true, nodeIntegration: false, javascript: true, offscreen: false },
+    webPreferences: { session: await sesion(), sandbox: true, contextIsolation: true, nodeIntegration: false, javascript: true, offscreen: false },
   });
   w.webContents.setAudioMuted(true);
+  w.webContents.setWebRTCIPHandlingPolicy('disable_non_proxied_udp');   // WebRTC tampoco sale por fuera del proxy
   w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   try {
     await Promise.race([
@@ -77,6 +90,10 @@ async function look_at_page({ url }) {
 
 async function open_in_browser({ target, project }) {
   const u = urlValida(target);
+  // El navegador de Davis tiene sus sesiones: nada de su PC ni de su red local (router, servicios locales)
+  // shortcut: se revisa el nombre una vez y el navegador de Davis vuelve a resolverlo y sigue redirecciones sin
+  // pasar por el proxy (DNS rebinding o un 302 a la red local siguen posibles); subir a abrirlo via el proxy si importa.
+  if (u && !(await destinoPublico(new URL(u).hostname))) return { ok: false, text: 'No abro direcciones de este PC ni de la red local: si es tuyo, abrelo tu.' };
   if (u) { await shell.openExternal(u); return { ok: true, text: 'Abierto en el navegador.' }; }
   // Un archivo: solo si esta dentro de un proyecto conocido
   const r = P.resolver(project || '');

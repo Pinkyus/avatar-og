@@ -7,7 +7,7 @@ setlocal
 cd /d "%~dp0.."
 set FALLO=0
 set ELECTRON_RUN_AS_NODE=1
-for %%P in (prueba-og prueba-despertar prueba-interrumpir prueba-llamada prueba-arranque prueba-tablero) do (
+for %%P in (prueba-og prueba-despertar prueba-interrumpir prueba-llamada prueba-arranque prueba-tablero prueba-critico) do (
   "node_modules\electron\dist\electron.exe" pruebas\%%P.js || set FALLO=1
 )
 set ELECTRON_RUN_AS_NODE=

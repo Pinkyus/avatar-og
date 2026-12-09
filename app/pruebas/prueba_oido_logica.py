@@ -63,6 +63,17 @@ class PruebaConfirmar(unittest.TestCase):
             self.assertFalse(ok, repr(t))
 
 
+class PruebaEncendido(unittest.TestCase):
+    def test_encendido_despierta_con_resto(self):
+        self.assertEqual(confirmar("Encendido, ¿qué hora es?"), (True, "¿qué hora es?"))
+        self.assertEqual(confirmar("encendido"), (True, ""))
+        self.assertTrue(es_gatillo("encendido [unk]"))
+
+    def test_encendido_solo_al_comienzo(self):
+        self.assertEqual(confirmar("El horno quedó encendido"), (False, ""))
+        self.assertEqual(confirmar("¿Está encendido?")[0], False)
+
+
 class PruebaGatillo(unittest.TestCase):
     def test_gatillo_acepta_el_saludo_al_inicio(self):
         for t in ["oye og", "oye", "hey og", "ey og", "oye ok", "hey"]:
