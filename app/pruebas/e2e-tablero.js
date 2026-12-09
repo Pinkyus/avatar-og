@@ -135,11 +135,14 @@ const PASOS = [
     [...parent.document.querySelectorAll('#atencion .item')].find((b) => b.textContent.includes('sin revisar')).click(); await d(300);
     const enDetalle = actual === 'detalle' && document.querySelector('#detalle-det h1').textContent;
     const commits = bl('detalle')[1].textContent, negrita = !!document.querySelector('#detalle-det .bloque b');
-    const pr = [...document.querySelectorAll('#detalle-det button.acc')].map((b) => b.textContent).find((t) => t.startsWith('Abrir PR'));
+    const prB = [...document.querySelectorAll('#detalle-det button.acc')].find((b) => b.textContent.startsWith('Abrir PR')), pr = prB && prB.textContent;
+    // si main no lo pudo abrir, lo dice (puente falso: ningun navegador se abre en la prueba)
+    const puente = window.tablero; window.tablero = { ...puente, abrirPr: async () => false };
+    prB.click(); await d(100); const noPudo = prB.nextElementSibling.textContent; window.tablero = puente;
     document.querySelector('#detalle-det button.volver').click(); await d(4500);
     const hist = document.querySelector('#inicio details.historial');
-    const r = { enDetalle, commits, negrita, pr, actual, franja: franja(), huerto: tarjeta('huerto-demo') && tarjeta('huerto-demo').querySelectorAll('.fila').length, historial: hist.querySelectorAll('.fila').length };
-    veredicto('P5', r.enDetalle === 'Corrida en huerto-demo' && r.commits === 'a1b2c3d Riego <b>por goteo</b>' && !r.negrita && r.pr === 'Abrir PR demo/huerto-demo/pull/7' && r.actual === 'inicio' && !r.franja.includes('sin revisar') && r.huerto === 0 && r.historial === 3, r);   // la vieja, la de huerto y la que fallo en P4
+    const r = { enDetalle, commits, negrita, pr, noPudo, actual, franja: franja(), huerto: tarjeta('huerto-demo') && tarjeta('huerto-demo').querySelectorAll('.fila').length, historial: hist.querySelectorAll('.fila').length };
+    veredicto('P5', r.enDetalle === 'Corrida en huerto-demo' && r.commits === 'a1b2c3d Riego <b>por goteo</b>' && !r.negrita && r.pr === 'Abrir PR demo/huerto-demo/pull/7' && r.noPudo === 'No pude abrirlo' && r.actual === 'inicio' && !r.franja.includes('sin revisar') && r.huerto === 0 && r.historial === 3, r);   // la vieja, la de huerto y la que fallo en P4
   })()`,
   // 6) chat contextual: se elige un proyecto, el chip dice "sobre: huerto-demo", el mensaje se va con ese
   //    contexto (lo revisa el log al final) y al quitar el chip se suelta la seleccion
