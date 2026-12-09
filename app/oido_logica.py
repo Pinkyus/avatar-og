@@ -20,11 +20,13 @@ BLOQUE = 800            # 50 ms a 16 kHz
 
 # Pista que recibe Whisper al confirmar. No basta: con o sin ella Whisper casi
 # nunca escribe "og" (sale "Oh Jack", "Hey, Ag"); ver docs/voz/evaluacion-despertar.md.
-PROMPT_CONFIRMAR = "Conversación de Davis con og, su asistente."
+PROMPT_CONFIRMAR = "Encendido. Conversación de Davis con og, su asistente."
 
 # Lo que Vosk puede elegir; [unk] absorbe todo lo demas.
-GRAMATICA = ["oye og", "hey og", "ey og", "oye", "hey", "ey", "[unk]"]
-_SALUDOS_GATILLO = {"oye", "hey", "ey"}
+# "encendido": palabra que Whisper si escribe bien (a "og" casi nunca lo oye); decision de Davis 2026-12-09.
+ENCENDIDO = "encendido"
+GRAMATICA = ["encendido", "oye og", "hey og", "ey og", "oye", "hey", "ey", "[unk]"]
+_SALUDOS_GATILLO = {"oye", "hey", "ey", ENCENDIDO}
 
 # Como escribe Whisper el saludo y el nombre.
 _SALUDOS = {"oye", "oie", "oi", "hey", "ey", "ei", "hei", "jey"}
@@ -68,7 +70,9 @@ def confirmar(texto: str, nombres=None, saludos=None):
     while i < len(pal) and pal[i][0] in _RELLENO:
         i += 1
     fin = None
-    if i < len(pal) and pal[i][0] in pegados:
+    if i < len(pal) and pal[i][0] == ENCENDIDO and nombres is _NOMBRES:
+        fin = pal[i][1]
+    elif i < len(pal) and pal[i][0] in pegados:
         fin = pal[i][1]
     elif i + 1 < len(pal) and pal[i][0] in saludos:
         n = pal[i + 1][0]

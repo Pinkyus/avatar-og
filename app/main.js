@@ -647,7 +647,7 @@ ipcMain.handle('probar-voz', async (_e, vozId) => {
   try {
     await boca.iniciar();
     const salida = path.join(TMP, `prueba-voz-${Date.now()}.mp3`);
-    const r = await boca.pedir(JSON.stringify({ id: 0, texto: 'Hola Davis, asi sueno yo. Dime "Oye og" cuando me necesites.', salida, voz: vozId || vozElegida() }));
+    const r = await boca.pedir(JSON.stringify({ id: 0, texto: 'Hola Davis, asi sueno yo. Dime "encendido" cuando me necesites.', salida, voz: vozId || vozElegida() }));
     if (!r.ruta) return { ok: false };
     const audio = fs.readFileSync(r.ruta);
     fs.rmSync(r.ruta, { force: true });
@@ -835,13 +835,13 @@ const hora = (t) => new Date(t).toLocaleTimeString('es-CL', { hour: '2-digit', m
 function textoEstado() {
   const e = despertar.estado();
   if (estadoOido.preparando) return 'preparando el oido: ' + estadoOido.preparando;
-  if (e.modo === 'apagado') return '"Oye og" apagado';
+  if (e.modo === 'apagado') return '"encendido" apagado';
   if (e.modo === 'pausado') return 'en pausa hasta las ' + hora(e.hasta);
   if (e.modo === 'conversando') return 'conversando';
   if (estadoOido.error === 'microfono') return 'no encuentro el microfono';
   if (estadoOido.error) return estadoOido.error;
   if (!estadoOido.escuchando) return 'preparando el oido';
-  return 'te escucho si dices "Oye og"';
+  return 'te escucho si dices "encendido"';
 }
 function actualizarBandeja() {
   enviar({ tipo: 'despertar-estado', valor: { ...estadoParaVentana(), texto: textoEstado() } });
@@ -856,7 +856,7 @@ function actualizarBandeja() {
     { label: 'Llamar a og', click: () => empezarLlamada() },
     { label: 'Tablero', click: abrirTablero },
     { type: 'separator' },
-    { label: 'Escuchar «Oye og»', type: 'checkbox', checked: ajustes.escuchar, click: (i) => { ponerEscucha(i.checked); guardarAjustes(); } },
+    { label: 'Escuchar «encendido»', type: 'checkbox', checked: ajustes.escuchar, click: (i) => { ponerEscucha(i.checked); guardarAjustes(); } },
     e.modo === 'pausado'
       ? { label: 'Volver a escuchar ahora', click: () => despertar.reanudar() }
       : { label: 'Pausar 1 hora', enabled: ajustes.escuchar, click: () => despertar.pausar(60 * 60 * 1000) },
