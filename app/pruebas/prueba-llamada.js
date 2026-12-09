@@ -113,15 +113,47 @@ function armar({ texto = 'hola og', respuesta = 'Son las tres. Que mas necesitas
     await l.empezar();
     assert.ok(/Activo el modo critico/.test(await l.fraseTexto('activa la skill crítico', () => {})));
     assert.strictEqual(critico.activo(), false, 'se activo sin confirmar');
-    assert.ok(/salgo|activado/i.test(await l.fraseTexto('Sí.', () => {})) || critico.activo());
+    assert.ok(/Activo el modo critico/.test(l.dichoReciente()), 'la pregunta no quedo como lo dicho (eco)');
+    await l.fraseTexto('Sí.', () => {});
     assert.strictEqual(critico.activo(), true);
     await l.fraseTexto('desactiva el crítico', () => {});
     assert.strictEqual(await l.fraseTexto('mi plan es otro', () => {}), 'Respuesta del cerebro.');   // no era un si: sigue normal
     assert.strictEqual(critico.activo(), true);
+    for (const casi of ['dale', 'ya']) {   // solo "si" explicito
+      await l.fraseTexto('desactiva el crítico', () => {});
+      await l.fraseTexto(casi, () => {});
+      assert.strictEqual(critico.activo(), true, casi + ' confirmo');
+    }
     await l.fraseTexto('desactiva el crítico', () => {});
-    await l.fraseTexto('dale', () => {});
+    await l.fraseTexto('si', () => {});
     assert.strictEqual(critico.activo(), false);
-    assert.deepStrictEqual(cer.preguntas, ['mi plan es otro'], 'las frases del modo no van al cerebro');
+    assert.deepStrictEqual(cer.preguntas, ['mi plan es otro', 'dale', 'ya'], 'las frases del modo no van al cerebro');
+    l.terminar();
+  });
+  await prueba('modo critico por voz: el "si" despues de 15 s no confirma', async () => {
+    const l = crearLlamada({ tmp, log: path.join(tmp, 'bot.log'), traza: () => {}, aviso: () => {}, modelo: () => 'sonnet',
+      oido: oidoFalso(''), boca: bocaFalsa(), crearCerebro: cerebroFalso('x'), voz: () => null });
+    await l.empezar();
+    await l.fraseTexto('activa la skill crítico', () => {});
+    const ahora = Date.now;
+    Date.now = () => ahora() + 16000;
+    try { await l.fraseTexto('sí', () => {}); } finally { Date.now = ahora; }
+    assert.strictEqual(critico.activo(), false, 'confirmo una pregunta vencida');
+    l.terminar();
+  });
+  await prueba('modo critico por voz: si cortan la pregunta antes de sonar, no queda esperando', async () => {
+    let l = null;
+    const boca = bocaFalsa();
+    const pedir = boca.pedir;
+    boca.pedir = async (linea) => { const r = await pedir(linea); if (linea.includes('modo critico')) l.parar(); return r; };
+    l = crearLlamada({ tmp, log: path.join(tmp, 'bot.log'), traza: () => {}, aviso: () => {}, modelo: () => 'sonnet',
+      oido: oidoFalso(''), boca, crearCerebro: cerebroFalso('x'), voz: () => null });
+    await l.empezar();
+    const dichos = [];
+    await l.fraseTexto('activa la skill crítico', (a) => dichos.push(a));
+    assert.strictEqual(dichos.length, 0, 'la pregunta sono igual');
+    await l.fraseTexto('sí', () => {});
+    assert.strictEqual(critico.activo(), false, 'quedo esperando sin haber preguntado');
     l.terminar();
   });
   await prueba('frase vacia o ruido: devuelve "" sin preguntar', async () => {
