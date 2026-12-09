@@ -12,7 +12,7 @@
 //   interrumpir.js           hablarle encima a og: se calla y escucha
 //
 // Y sigue conectada al bot de Telegram sin tocarlo (bot.log, outbox, diario.md).
-const { app, BrowserWindow, Tray, Menu, nativeImage, screen, ipcMain, session, shell, Notification } = require('electron');
+const { app, BrowserWindow, Tray, Menu, nativeImage, screen, ipcMain, session, shell, Notification, safeStorage } = require('electron');
 
 // electron.exe <app> --solo-arranque activar|desactivar|leer: solo el acceso
 // directo de Inicio y salir (lo usan iniciar-og.cmd y las pruebas).
@@ -33,7 +33,7 @@ const critico = require('./herramientas/critico');
 critico.alCambiar((activo) => enviar({ tipo: 'critico', activo }));   // el chip "critico" del chat
 // la huella de la ultima SKILL.md cargada: si cambia, og avisa (ajustes ya se cargo arriba: funcion, no valor)
 critico.configurar({ leer: () => ajustes.huellaCritico || null, guardar: (h) => { ajustes.huellaCritico = h; guardarAjustes(); } });
-const { crearServidor } = require('./herramientas/servidor');
+const { crearServidor, exigeClic } = require('./herramientas/servidor');
 const sesiones = require('./herramientas/sesiones');
 const corridas = require('./herramientas/corridas');
 const builds = require('./herramientas/builds');
@@ -259,7 +259,8 @@ uso.alCruzarUmbral((texto) => avisar(texto, 'normal'));
 // su turno, con unos segundos para cancelar (boton, Esc o "para"), y recien ahi
 // se ejecuta. Como _perform_staged_steers de JARVIS.
 const VENTANA_CANCELAR_MS = 6000;
-const pendientes = new Map();   // id -> { cancelar() }
+const pendientes = new Map();   // id -> { cancelar(), confirmar() }
+const ESPERA_CLIC_MS = 3 * 60000;   // lo que llego por voz espera un clic; sin clic en 3 min, no se hace
 let nAccion = 0;
 let corte = 0;   // sube con cada "para"/Esc: lo que quedaba por hacer de un turno ya no se hace
 async function procesarPreparadas(canal) {
@@ -270,15 +271,17 @@ async function procesarPreparadas(canal) {
     if (cortado || corte !== miCorte) { traza('accion descartada (cancelaste antes): ' + a.titulo); continue; }
     const id = 'a' + (++nAccion);
     let cancelada = false;
-    const fin = new Promise((resolve) => pendientes.set(id, { cancelar: () => { cancelada = true; resolve(); } }));
+    const clic = exigeClic(a);
+    const fin = new Promise((resolve) => pendientes.set(id, { cancelar: () => { cancelada = true; resolve(); }, confirmar: resolve }));
     // La lectura: en la llamada se dice; siempre se muestra la tarjeta con cuenta regresiva
     let espera = a.ms || VENTANA_CANCELAR_MS;
     if (llamada.activa) {
       const audio = await llamada.sintetizarAviso(a.leer);
       if (audio) { enviar({ tipo: 'decir', audio }); espera += Math.round(audio.length / 6); }   // ~48 kbps: bytes/6 = ms
     }
-    enviar({ tipo: 'tarjeta', tarjeta: { tipo: 'accion', id, titulo: a.titulo, detalle: a.detalle, ms: espera } });
-    await Promise.race([fin, new Promise((r) => setTimeout(r, espera))]);
+    enviar({ tipo: 'tarjeta', tarjeta: { tipo: 'accion', id, titulo: a.titulo, detalle: a.detalle, ms: espera, confirmar: clic } });
+    if (clic) await Promise.race([fin, new Promise((r) => setTimeout(() => { cancelada = true; r(); }, ESPERA_CLIC_MS))]);
+    else await Promise.race([fin, new Promise((r) => setTimeout(r, espera))]);
     pendientes.delete(id);
     if (cancelada) { cortado = true; enviar({ tipo: 'accion-fin', id, texto: 'Cancelado.' }); traza('accion cancelada: ' + a.titulo); continue; }
     let r;
@@ -295,6 +298,7 @@ function cancelarPendientes() {
   servidor.descartarPreparadas('voz');
 }
 ipcMain.on('cancelar-accion', (_e, id) => { const p = pendientes.get(id); if (p) p.cancelar(); });
+ipcMain.on('confirmar-accion', (_e, id) => { const p = pendientes.get(id); if (p) p.confirmar(); });
 
 // ───────────────────────── chat escrito ─────────────────────────
 const ESTILO_CHAT = [
@@ -374,11 +378,9 @@ ipcMain.handle('chat-preguntar', async (_e, texto, sobre) => {
 ipcMain.on('chat-nueva', () => cerebroChat.nuevaConversacion());
 
 // Tarjetas: elegir una opcion o aprobar la spec desde la ventana
-ipcMain.handle('aprobar-spec', (_e, { ruta, rel }) => {
+ipcMain.handle('aprobar-spec', (_e, { ruta, rel, sha256 }) => {
   try {
-    if (!proyectos.dentroDe(ruta, rel)) return { ok: false };
-    const abs = path.resolve(ruta, rel);
-    builds.aprobar(abs);
+    const abs = builds.aprobar(ruta, rel, sha256);
     const vista = builds.vistaSpec({ nombre: path.basename(ruta), ruta }, { abs, rel });
     enviar({ tipo: 'tarjeta', tarjeta: vista });
     alTablero();
@@ -519,6 +521,7 @@ ipcMain.on('llamada', async (_e, on) => {
 // Un turno de la llamada (frase grabada o texto ya transcrito): mientras dura,
 // og no se esconde; al terminar, si no hay audio sonando, empieza a contar.
 async function turno(fn) {
+  servidor.origen('voz', despertar.estado().porVoz ? 'oye-og' : 'llamada');
   despertar.pensando(true);
   let r = '';
   try { r = await fn(); } catch (err) { traza('turno: ' + err.message); }
@@ -737,9 +740,9 @@ ipcMain.handle('tablero-abrir', (_e, ruta) => {
   shell.openPath(ruta);
   return true;
 });
-ipcMain.handle('tablero-aprobar', (_e, { ruta, rel }) => {
-  if (!proyectos.dentroDe(ruta, rel)) return false;
-  builds.aprobar(path.resolve(ruta, rel)); alTablero(); return true;
+ipcMain.handle('tablero-aprobar', (_e, { ruta, rel, sha256 }) => {
+  try { builds.aprobar(ruta, rel, sha256); } catch (e) { traza('tablero-aprobar: ' + e.message); alTablero(); return false; }
+  alTablero(); return true;
 });
 
 // Tokens por proyecto en los ultimos 7 dias, leidos de los transcripts de
@@ -955,6 +958,11 @@ app.whenReady().then(async () => {
   session.defaultSession.setPermissionRequestHandler((_wc, permiso, cb) => cb(permiso === 'media'));
   session.defaultSession.setPermissionCheckHandler((_wc, permiso) => permiso === 'media');
   traza('inicio (og/JARVIS), datos en ' + D.DATOS);
+  // La clave que firma las aprobaciones: en el perfil de Electron, fuera del alcance del cerebro
+  const avisosClave = [];
+  try { builds.configurar({ clave: builds.claveDe(app.getPath('userData'), safeStorage, (t) => { traza('clave de aprobaciones: ' + t); avisosClave.push(t); }) }); }
+  catch (e) { traza('sin clave de aprobaciones: ' + e.message); avisosClave.push('No pude preparar la clave de las aprobaciones: por ahora no se pueden aprobar specs.'); }
+  setTimeout(() => avisosClave.forEach((t) => avisar(t, 'urgente')), 3000);   // cuando la ventana ya esta
   try { await servidor.iniciar(); } catch (e) { traza('NO arranco el servidor de herramientas: ' + e.message); }
   corridas.recuperar();
   if (!process.env.OG_SIN_BOT) setTimeout(iniciarBot, 1500);   // OG_SIN_BOT=1: probar og sin levantar el bot
@@ -1003,6 +1011,7 @@ async function flujoDePrueba() {
   const proy = process.env.OG_PRUEBA_FLUJO;
   const h = (tool, args) => servidor.ejecutar(tool, args, 'chat');
   servidor.nuevoTurno('chat');
+  servidor.origen('chat', process.env.OG_PRUEBA_ORIGEN);
   traza('flujo prueba: ' + JSON.stringify(await h('propose_options', { title: 'Como guardar el carrito', recommended: 2, why: 'es lo mas simple que sobrevive a cerrar la app',
     options: [{ label: 'En memoria', summary: 'Un diccionario en Python; se pierde al cerrar.', pros: 'cero configuracion', cons: 'no persiste' },
       { label: 'Archivo JSON', summary: 'Se guarda en carrito.json junto al programa.', pros: 'persiste y se lee a mano', cons: 'un usuario a la vez' },
@@ -1012,7 +1021,8 @@ async function flujoDePrueba() {
   avisar('"Carrito funcional e-commerce" te necesita: esta pidiendo un permiso.', 'urgente');
   traza('flujo prueba: ' + JSON.stringify(await h('run_command', { project: proy, command: 'python demo.py' })));
   procesarPreparadas('chat');
-  setTimeout(cancelarPendientes, 2500);   // la prueba cancela: no abre una terminal de verdad
+  // la prueba cancela: no abre una terminal de verdad (con OG_PRUEBA_ORIGEN=oye-og, pasados los 6 s: no debe haberse hecho sola)
+  setTimeout(cancelarPendientes, process.env.OG_PRUEBA_ORIGEN ? 9000 : 2500);
 }
 app.on('before-quit', () => {
   saliendo = true; llamada.terminar(); cerebroChat.cerrar(); vigilante.detener(); servidor.cerrar();

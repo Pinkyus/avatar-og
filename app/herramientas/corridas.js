@@ -222,10 +222,24 @@ function spawn_run({ project, prompt, model, resume }) {
   const encargo = `[Trabajo desatendido: nadie puede responder preguntas] ${p}\n\n` +
     'Nadie esta mirando y nadie puede contestar: si terminas tu turno con una pregunta, el trabajo no se hace. ' +
     'Donde algo no este claro, decide tu con buen criterio, anota la decision y sigue. Al final di en pocas lineas que hiciste.';
-  const c = lanzar({ proyecto: r.proyecto, prompt: encargo, modelo, retomar });
-  ultimaLanzada = c.id;
-  if (c.estado === 'fallo') return { ok: false, text: `No pude lanzarla: ${c.error}` };
-  return { ok: true, text: `Lance ${retomar ? 'una corrida que sigue el trabajo anterior' : 'una corrida nueva'} en ${r.proyecto.nombre} con ${modelo}. Te aviso cuando termine.` };
+  const que = retomar ? 'una corrida que sigue el trabajo anterior' : 'una corrida nueva';
+  // Como run_command y steer_session: se prepara, se lee y hay unos segundos para cancelar
+  return {
+    ok: true,
+    preparar: {
+      tipo: 'corrida', titulo: `Corrida en ${r.proyecto.nombre} (${modelo})`, detalle: p.slice(0, 600),
+      leer: `Lanzo ${que} en ${r.proyecto.nombre} con ${modelo}: ${p.slice(0, 200)}`,
+      ejecutar: async () => {
+        const otra = activaEn(r.proyecto.ruta);
+        if (otra) return `No la lance: ya hay ${otra.tipo === 'build' ? 'un build' : 'una corrida'} trabajando en ${r.proyecto.nombre}.`;
+        const c = lanzar({ proyecto: r.proyecto, prompt: encargo, modelo, retomar });
+        ultimaLanzada = c.id;
+        return c.estado === 'fallo' ? `No pude lanzarla: ${c.error}` : `Lance ${que} en ${r.proyecto.nombre} con ${modelo}. Te aviso cuando termine.`;
+      },
+    },
+    text: `Preparada ${que} en ${r.proyecto.nombre} con ${modelo}. Se lee en voz alta y arranca en unos segundos si Davis no la cancela. ` +
+      'NO digas que ya arranco: cuando arranque, og avisa.',
+  };
 }
 
 function run_status({ which } = {}) {
