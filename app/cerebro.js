@@ -46,9 +46,12 @@ function unaLinea(texto) {
   return t.length > LARGO_LINEA ? t.slice(0, LARGO_LINEA) + '...' : t;
 }
 
-function leerDiario(n = DIARIO_CONTEXTO) {
+// desde: la ultima linea que habia al "empezar de cero"; solo se lee lo que vino despues.
+// (Una linea y no un byte: podarDiario reescribe el archivo y los bytes se corren.)
+function leerDiario(n = DIARIO_CONTEXTO, desde = null) {
   try {
-    const lineas = leerTexto(DIARIO).split(/\r?\n/).filter(Boolean);
+    let lineas = leerTexto(DIARIO).split(/\r?\n/).filter(Boolean);
+    if (desde !== null) lineas = lineas.slice(lineas.lastIndexOf(desde) + 1);
     return lineas.slice(-n).join('\n');
   } catch {
     return '';
@@ -62,11 +65,22 @@ const tamDiario = () => { try { return fs.statSync(DIARIO).size; } catch { retur
 // Una respuesta dada despues de leer algo ajeno queda marcada: el canal que la
 // reciba como novedad tambien queda frenado (el diario no lava el contenido ajeno).
 const MARCA_AJENO = 'og (con contenido ajeno):';
-// Lineas del diario que cuentan como ajenas: las marcadas, y TODO lo que vino por
-// un canal que no es de og (Telegram: el bot puede reenviar texto de terceros).
-const CANALES_OG = new Set(['chat', 'voz']);
-const traeAjeno = (texto) => String(texto || '').includes(MARCA_AJENO) ||
-  [...String(texto || '').matchAll(/\]\s+Davis\s*\(([^)]*)\)/g)].some((m) => !CANALES_OG.has(m[1].trim().toLowerCase()));
+// Lo que del diario cuenta como ajeno: solo lo marcado. Lo que Davis escribe por
+// Telegram es suyo (el bot ya filtra por su id de usuario).
+const traeAjeno = (texto) => String(texto || '').includes(MARCA_AJENO);
+// El freno que el diario le pone a un canal. Al arrancar, el diario entra al prompt:
+// si trae algo ajeno frena el PRIMER turno (la memoria queda cerrada por la
+// generacion, como siempre). Despues, cada turno mira solo sus novedades.
+// "Empezar de cero" corta el diario: lo anterior ya no entra ni frena.
+function crearFrenoDiario() {
+  let desde = null, arranque = false;
+  return {
+    desde: () => desde,
+    cortar() { desde = leerDiario(1); arranque = false; },
+    arrancar() { arranque = traeAjeno(leerDiario(DIARIO_CONTEXTO, desde)); },
+    turno(novedades) { const r = arranque || traeAjeno(novedades); arranque = false; return r; },
+  };
+}
 async function anotarDiario(canal, dijo, respondio, ajeno = false) {
   const texto = `[${sello()}] Davis (${canal}): ${unaLinea(dijo)}\n[${sello()}] ${ajeno ? MARCA_AJENO : 'og:'} ${unaLinea(respondio)}\n`;
   for (let i = 0; i < 6; i++) {
@@ -198,14 +212,14 @@ function entornoLimpio() {
   return env;
 }
 
-function promptSistema(estilo, canal) {
+function promptSistema(estilo, canal, desde = null) {
   let persona = '';
   try { persona = leerTexto(path.join(D.CASA, 'CLAUDE.md')); } catch { try { persona = leerTexto(path.join(D.APP, 'casa', 'CLAUDE.md')); } catch {} }
   let memoria = '';
   try { memoria = leerTexto(MEMORIA); } catch {}
   let bitacora = '';
   try { bitacora = require('./herramientas/memoria').ultimaBitacora(); } catch {}
-  const diario = leerDiario();
+  const diario = leerDiario(DIARIO_CONTEXTO, desde);
   const hoy = new Date().toLocaleDateString('es-CL', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
   const partes = [persona, '', `## Este canal: ${canal}`, estilo, '', `Hoy es ${hoy}.`, '', '## memoria.md (tu indice de memoria)', memoria || '(vacio)'];
   if (bitacora) partes.push('', '## Tu ultima nota de traspaso', bitacora);
@@ -249,7 +263,7 @@ function crearCerebro({ canal, estilo, log, traza = () => {}, espejo = true, mod
   let memoriaVista = 0;
   let modeloVisto = null;
   let diarioVisto = tamDiario();
-  let diarioAjeno = false;    // el diario del prompt de este proceso trae algo ajeno: vale mientras el proceso viva
+  const freno = crearFrenoDiario();
   let turno = null;
   let parado = false;
   let dormir = null;
@@ -281,8 +295,8 @@ function crearCerebro({ canal, estilo, log, traza = () => {}, espejo = true, mod
     if (!exe) return false;
     const mcp = configMcp();
     const prompt = path.join(D.DATOS, `prompt-${canal}.md`);
-    fs.writeFileSync(prompt, promptSistema(estilo, canal), 'utf8');
-    diarioAjeno = traeAjeno(leerDiario());
+    fs.writeFileSync(prompt, promptSistema(estilo, canal, freno.desde()), 'utf8');
+    freno.arrancar();
     modeloVisto = modelo();
     const args = ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose',
                   '--include-partial-messages', '--model', modeloVisto,
@@ -411,7 +425,7 @@ function crearCerebro({ canal, estilo, log, traza = () => {}, espejo = true, mod
       const contenido = nov.texto ? `[Mientras tanto, por otros canales:\n${nov.texto}]\n\n${texto}` : texto;
       parado = false;
       if (servidor) servidor.nuevoTurno(canal);
-      if (servidor && (traeAjeno(nov.texto) || diarioAjeno)) servidor.marcar(canal, 'lo hablado en otro canal');
+      if (freno.turno(nov.texto, canal) && servidor) servidor.marcar(canal, 'lo hablado en otro canal');
       turno = {
         resolve, texto, partes: [], herramientas: [], alTexto: alTexto || (() => {}),
         timer: setTimeout(() => {
@@ -440,6 +454,7 @@ function crearCerebro({ canal, estilo, log, traza = () => {}, espejo = true, mod
       empezada = false;
       contexto = 0;
       rotar = false;
+      freno.cortar();
       if (servidor) servidor.nuevaGeneracion(canal);
     },
 
@@ -521,4 +536,4 @@ function esEmpezarDeCero(texto) {
   return /^(og )?(empezar|empieza|empecemos|partir|parte|partamos) de (cero|nuevo)$/.test(t) || t === 'empezar de cero og';
 }
 
-module.exports = { traeAjeno, crearCerebro, crearCortador, esParar, esEmpezarDeCero, leerDiario, anotarDiario, novedadesDiario, espejoTelegram, buscarClaude, entornoLimpio, DIARIO, MARCA_AJENO };
+module.exports = { traeAjeno, crearFrenoDiario, crearCerebro, crearCortador, esParar, esEmpezarDeCero, leerDiario, anotarDiario, novedadesDiario, espejoTelegram, buscarClaude, entornoLimpio, DIARIO, MARCA_AJENO };

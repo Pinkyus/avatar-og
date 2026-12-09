@@ -546,12 +546,26 @@ fs.writeFileSync(path.join(PROY, '.env'), 'CLAVE=secreta\n');
     }
     srv.origen('voz', null);
   });
-  await prueba('diario: Telegram y lo marcado cuentan como ajeno; chat y voz de og, no', async () => {
-    const { traeAjeno, MARCA_AJENO } = require(path.join(APP, 'cerebro'));
-    assert.ok(traeAjeno('[1/1 10:00] Davis (telegram): reenviado de alguien\n[1/1 10:00] og: ok'));
-    assert.ok(traeAjeno('[1/1 10:00] Davis (chat): hola\n[1/1 10:00] ' + MARCA_AJENO + ' leido'));
-    assert.ok(!traeAjeno('[1/1 10:00] Davis (chat): hola\n[1/1 10:00] og: hola\n[1/1 10:01] Davis (voz): que hora es\n[1/1 10:01] og: las diez'));
-    assert.ok(!traeAjeno(''));
+  await prueba('diario: Telegram de Davis no frena; lo marcado frena solo el primer turno; "empezar de cero" lo corta', async () => {
+    const { crearFrenoDiario, DIARIO: DIA, MARCA_AJENO } = require(path.join(APP, 'cerebro'));
+    const antes = fs.existsSync(DIA) ? fs.readFileSync(DIA, 'utf8') : null;
+    try {
+      fs.writeFileSync(DIA, '[1/1 10:00] Davis (telegram): compra pan\n[1/1 10:00] og: anotado\n');
+      const f = crearFrenoDiario();
+      f.arrancar();
+      assert.strictEqual(f.turno(''), false, 'una linea comun de Telegram no frena');
+      fs.appendFileSync(DIA, '[1/1 10:01] Davis (chat): lee esa web\n[1/1 10:01] ' + MARCA_AJENO + ' resumen\n');
+      f.arrancar();
+      assert.strictEqual(f.turno(''), true, 'el primer turno con la linea marcada en el prompt frena');
+      assert.strictEqual(f.turno(''), false, 'el segundo ya no');
+      assert.strictEqual(f.turno('[1/1 10:02] ' + MARCA_AJENO + ' otra'), true, 'una novedad marcada si frena');
+      f.cortar();
+      f.arrancar();
+      assert.strictEqual(f.turno(''), false, 'despues de empezar de cero, lo anterior no frena');
+      fs.appendFileSync(DIA, '[1/1 10:03] Davis (chat): x\n[1/1 10:03] ' + MARCA_AJENO + ' y\n');
+      f.arrancar();
+      assert.strictEqual(f.turno(''), true, 'lo marcado despues del corte si');
+    } finally { if (antes === null) fs.rmSync(DIA, { force: true }); else fs.writeFileSync(DIA, antes); }
   });
   await prueba('freno: frases enteras, no "para el lunes"', async () => {
     for (const s of ['Para.', '¡Pará!', 'espera', 'No.', 'cancela', 'Cállate']) assert.ok(esParar(s), s);
