@@ -22,7 +22,7 @@ const P = require('./proyectos');
 const FINALES = new Set(['terminada', 'fallo', 'tiempo', 'cancelada', 'pregunto']);
 const MAX_EVENTOS = 20 * 1024 * 1024;
 
-let deps = { buscarClaude: null, entornoLimpio: null, alCambiar: () => {}, alTerminar: () => {}, registrarPropio: () => {}, soltarPropio: () => {}, traza: () => {} };
+let deps = { spawn, buscarClaude: null, entornoLimpio: null, alCambiar: () => {}, alTerminar: () => {}, registrarPropio: () => {}, soltarPropio: () => {}, traza: () => {} };
 function configurar(d) { deps = { ...deps, ...d }; }
 
 const vivas = new Map();   // id -> { proc, timer }
@@ -66,7 +66,7 @@ function normalizarModelo(m) {
 
 const activaEn = (ruta) => todas().find((c) => !FINALES.has(c.estado) && path.resolve(c.ruta).toLowerCase() === path.resolve(ruta).toLowerCase());
 
-function lanzar({ proyecto, prompt, modelo, tipo = 'corrida', retomar = null, limiteMs = 30 * 60000, extra = {} }) {
+function lanzar({ proyecto, prompt, modelo, tipo = 'corrida', retomar = null, limiteMs = 30 * 60000, extra = {}, alCerrar = null }) {
   const exe = deps.buscarClaude();
   if (!exe) throw new Error('No encuentro claude.exe');
   const id = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19) + '-' + crypto.randomBytes(3).toString('hex');
@@ -81,7 +81,7 @@ function lanzar({ proyecto, prompt, modelo, tipo = 'corrida', retomar = null, li
   if (retomar) args.push('--resume', retomar);
   let proc;
   try {
-    proc = spawn(exe, args, { cwd: proyecto.ruta, env: deps.entornoLimpio(), windowsHide: true });
+    proc = deps.spawn(exe, args, { cwd: proyecto.ruta, env: deps.entornoLimpio(), windowsHide: true });
   } catch (e) {
     c.estado = 'fallo'; c.error = 'No pude lanzarla: ' + e.message; c.terminada = new Date().toISOString();
     guardar(c); deps.alTerminar(c);
@@ -147,6 +147,7 @@ function lanzar({ proyecto, prompt, modelo, tipo = 'corrida', retomar = null, li
       c.estado = 'fallo';
       c.error = String((resultado && resultado.result) || errTxt || `salio con codigo ${code}`).slice(0, 1500);
     }
+    if (alCerrar) { try { alCerrar(c); } catch {} }   // ultimo dato antes de guardar (ej. el plan de un build)
     delete c._porTiempo;
     guardar(c);
     try { deps.alTerminar(c); } catch {}

@@ -31,7 +31,7 @@ Estado: ✅ hecho · 🔨 en esta tanda · ➖ no aplica en Windows (con motivo)
 |---|---|---|
 | Sesiones | `list_sessions`, `session_detail`, `steer_session`, `enable_session_inbox`, `answer_dialog` | Lee `~/.claude/sessions/*.json` (existe en Windows: estado busy/idle y `waitingFor`). Mensajes por *named pipe* en vez de socket Unix. `answer_dialog` solo para sesiones de consola (tecla exacta al proceso, sin depender del foco); las de la app de escritorio se responden en la app. ✅ |
 | Trabajo propio | `create_project`, `spawn_run`, `run_status`, `cancel_run`, `list_projects` | Corridas registradas en `datos/corridas/` (JSON), siempre terminan en estado final. ✅ |
-| Builds reales | `start_build`, `build_status`, `review_document`, `approve_document`, `run_command`, `open_in_terminal` | Spec en `docs/superpowers/specs/`, plan con casillas, aprobación con huella del texto, "reemplazada" si cambia. ✅ |
+| Builds reales | `start_build`, `build_status`, `review_document`, `approve_document`, `run_command`, `open_in_terminal` | Spec en `docs/superpowers/specs/`, plan con casillas, aprobación con huella del texto, "reemplazada" si cambia. `start_build` con `resume` retoma un build cortado sin reescribir el plan (misma sesión de claude si quedó guardada; si no, una nueva que recibe el plan marcado), con la spec aún aprobada y sin otra corrida viva. ✅ |
 | Leer código | `repo_overview`, `search_repo`, `read_file`, `open_in_editor` | Node puro (no hay `rg`), con límites y archivos sensibles bloqueados; VS Code para abrir. ✅ |
 | Web | `read_page`, `look_at_page`, `open_in_browser`, `github_repo`, `WebSearch`, `WebFetch` | Página leída en una ventana oculta de Electron (sin Playwright); GitHub por su API (no hay `gh`). ✅ |
 | Pantalla | `what_is_on_screen`, `look_at_screen` | Lista de ventanas de Windows; captura con Electron como imagen para el cerebro. ✅ |
@@ -68,13 +68,16 @@ Estado: ✅ hecho · 🔨 en esta tanda · ➖ no aplica en Windows (con motivo)
 
 ## 6. Tablero
 
-Ventana aparte con seis pestañas: Corridas, Sesiones, Memoria, Specs,
-Proyectos, Uso.
+Dentro del panel de og (bajo el orbe), con seis pestañas: Corridas, Sesiones,
+Memoria, Specs, Proyectos, Uso. Desde 2026-12-07 ya no es una ventana aparte:
+el botón de cuadritos lo muestra u oculta, y "Tablero" de la bandeja (o
+`--tablero`) abre el panel con el tablero a la vista.
 
 ## Cómo se usa (2026-11-22)
 
-- **Abrir og**: el acceso directo `og` del escritorio. Ventana con el orbe; el
-  botón de cuadritos abre el **tablero**; el micrófono, la **llamada**.
+- **Abrir og**: el acceso directo `og` del escritorio. Un solo panel (1280x800,
+  recuerda el tamaño): a la izquierda el orbe y el **tablero**; a la derecha el
+  chat, siempre visible, con el micrófono de la **llamada** junto a la caja.
 - **Modelos**: menú ⋮ → "Modelo del chat" (Opus por defecto) y "Modelo de la
   llamada" (Sonnet por defecto, responde más rápido).
 - **Frenar**: Esc, el menú "Parar a og", o decir "para / espera / no /
@@ -95,11 +98,12 @@ Proyectos, Uso.
 
 | Archivo | Qué es |
 |---|---|
-| `main.js` | La app: ventanas, avisos, leer-antes-de-actuar, vigilante, tablero |
+| `main.js` | La app: el panel, avisos, leer-antes-de-actuar, vigilante, datos del tablero |
 | `cerebro.js` | Un claude.exe vivo por canal, rotación, diario, freno |
 | `llamada.js`, `oido.py`, `voz.py` | La llamada (Whisper → cerebro → frases → edge-tts) |
-| `og.html`, `orbe.js` | La ventana con el orbe y las tarjetas |
-| `tablero.html` | El tablero de seis pestañas |
+| `og.html`, `orbe.js` | El panel: barra, orbe + tablero a la izquierda, chat con tarjetas a la derecha |
+| `preload-og.js` | Puente del panel con main.js (`og` y `tablero`) |
+| `tablero.html` | El tablero de seis pestañas (va en un iframe dentro de `og.html`) |
 | `herramientas/catalogo.js` | Las 34 herramientas que ve el cerebro |
 | `herramientas/og-mcp.js` | El servidor MCP que reenvía a og |
 | `herramientas/servidor.js` | Freno de contenido ajeno, memoria protegida, preparar acciones |

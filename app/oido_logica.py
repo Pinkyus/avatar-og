@@ -18,8 +18,8 @@ import numpy as np
 RATE = 16000
 BLOQUE = 800            # 50 ms a 16 kHz
 
-# Pista que recibe Whisper al confirmar: sin ella no conoce la palabra "og" y
-# escribe "Oh Jack" (medido en la Tarea 3; ver evaluacion-despertar.md).
+# Pista que recibe Whisper al confirmar. No basta: con o sin ella Whisper casi
+# nunca escribe "og" (sale "Oh Jack", "Hey, Ag"); ver docs/voz/evaluacion-despertar.md.
 PROMPT_CONFIRMAR = "Conversación de Davis con og, su asistente."
 
 # Lo que Vosk puede elegir; [unk] absorbe todo lo demas.
@@ -30,6 +30,12 @@ _SALUDOS_GATILLO = {"oye", "hey", "ey"}
 _SALUDOS = {"oye", "oie", "oi", "hey", "ey", "ei", "hei", "jey"}
 _NOMBRES = {"og", "hog", "ohg", "oge", "ogue", "ogg"}
 _PEGADOS = {s + n for s in _SALUDOS for n in _NOMBRES}       # "oyeog"
+
+# Whisper no conoce "og": lo escribe como suena ("Hey, ag", "Oye, ack", "O Jack").
+# Lista cerrada de parecidos FONETICOS a "og" (nunca ok/hoy/ojo/oh/o, que son
+# palabras reales que siguen a "oye"). Solo valen tras un saludo al comienzo.
+NOMBRES_TOLERANTES = _NOMBRES | {"ag", "ak", "ack", "act", "hag", "hack", "jack", "jag", "ach"}
+SALUDOS_TOLERANTES = _SALUDOS | {"hej", "kei", "jei", "o"}     # "O Jack" = "Oye og" mal oido
 _RELLENO = {"eh", "ah", "em", "mm", "este"}
 
 
@@ -51,18 +57,22 @@ def es_gatillo(texto_vosk: str) -> bool:
     return bool(pal) and pal[0] in _SALUDOS_GATILLO
 
 
-def confirmar(texto: str):
-    """(despierta, resto). Solo si lo dicho EMPIEZA con el saludo + og."""
+def confirmar(texto: str, nombres=None, saludos=None):
+    """(despierta, resto). Solo si lo dicho EMPIEZA con el saludo + og.
+    nombres/saludos: otras listas (solo para la evaluacion)."""
+    nombres = nombres or _NOMBRES
+    saludos = saludos or _SALUDOS
+    pegados = _PEGADOS if nombres is _NOMBRES and saludos is _SALUDOS else {s + n for s in saludos for n in nombres}
     pal = _palabras(texto or "")
     i = 0
     while i < len(pal) and pal[i][0] in _RELLENO:
         i += 1
     fin = None
-    if i < len(pal) and pal[i][0] in _PEGADOS:
+    if i < len(pal) and pal[i][0] in pegados:
         fin = pal[i][1]
-    elif i + 1 < len(pal) and pal[i][0] in _SALUDOS:
+    elif i + 1 < len(pal) and pal[i][0] in saludos:
         n = pal[i + 1][0]
-        if n in _NOMBRES:
+        if n in nombres:
             fin = pal[i + 1][1]
         elif n == "o" and i + 2 < len(pal) and pal[i + 2][0] in ("g", "ge"):
             fin = pal[i + 2][1]

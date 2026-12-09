@@ -15,7 +15,9 @@ bandeja (junto al reloj) escuchando, también después de reiniciar el PC.
 
 ## Cómo se usa
 
-- **"Oye og"** → suena un *tilín*, la ventana aparece al centro y og te escucha.
+- **"Oye og"** (experimental, apagado por defecto: hoy casi no despierta, ver
+  `docs/voz/evaluacion-despertar.md`; se enciende en el menú) → suena un *tilín*, el panel aparece al centro en tamaño compacto
+  (orbe y chat; si abres el tablero crece) y og te escucha.
   Puedes decirlo todo de corrido: *"Oye og, ¿qué hora es?"*.
 - Después de responder, og espera **5 segundos**: si no dices nada, se esconde
   sola; si sigues hablando, sigue la conversación.
@@ -26,7 +28,7 @@ bandeja (junto al reloj) escuchando, también después de reiniciar el PC.
 
 ## Pausar o apagar
 
-- **Un clic en el chip** junto al nombre (arriba a la izquierda de la ventana):
+- **Un clic en el chip** «Oye og» junto al nombre (arriba a la izquierda del panel):
   pausa 1 hora / vuelve a escuchar.
 - **Bandeja** (clic derecho en el icono de og): *Escuchar «Oye og»*,
   *Pausar 1 hora*, *Arrancar con Windows*. El icono se pone gris cuando no escucha.
