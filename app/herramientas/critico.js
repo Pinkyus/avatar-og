@@ -99,9 +99,21 @@ function dentroDeRaiz(abs) {
     return real === raiz || real.startsWith(raiz + path.sep);
   } catch { return false; }
 }
+// Solo bitacora.md y skills/**/SKILL.md: cualquier otro archivo de la carpeta
+// (alguien pudo dejarlo ahi) frena como siempre.
 function lecturaPropia(args) {
   const r = require('./proyectos').resolver(args.project);
-  return Boolean(r.proyecto) && dentroDeRaiz(path.resolve(r.proyecto.ruta, String(args.path || '')));
+  if (!r.proyecto) return false;
+  let rel;
+  try { rel = path.relative(fs.realpathSync(RAIZ), fs.realpathSync(path.resolve(r.proyecto.ruta, String(args.path || '')))); }
+  catch { return false; }
+  rel = rel.split(path.sep).join('/');
+  return rel === 'bitacora.md' || /^skills\/(?:[^/]+\/)+SKILL\.md$/.test(rel);
+}
+// La carpeta del critico no es un proyecto: ahi no se escriben specs ni se corre nada.
+function proyectoEnRaiz(args) {
+  const r = require('./proyectos').resolver(args.project);
+  return Boolean(r.proyecto) && dentroDeRaiz(r.proyecto.ruta);
 }
 
 // Lo que se agrega al prompt de sistema mientras el modo esta prendido.
@@ -149,4 +161,4 @@ function critic_log(args) {
   };
 }
 
-module.exports = { detectar, aplicar, cambiar, activo, poner, alCambiar, configurar, dentroDeRaiz, lecturaPropia, seccionPrompt, RAIZ, SKILL, BITACORA, handlers: { critic_log } };
+module.exports = { detectar, aplicar, cambiar, activo, poner, alCambiar, configurar, dentroDeRaiz, lecturaPropia, proyectoEnRaiz, seccionPrompt, RAIZ, SKILL, BITACORA, handlers: { critic_log } };

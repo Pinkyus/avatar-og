@@ -43,6 +43,8 @@ const CONTAMINAN_CLI = { WebSearch: 'una busqueda web', WebFetch: 'una pagina we
 const ACTUAN = new Set(['steer_session', 'spawn_run', 'start_build', 'run_command', 'draft_spec', 'create_project',
   'enable_session_inbox', 'approve_document', 'cancel_run', 'remember', 'project_note', 'write_journal', 'critic_log']);
 const EXENTAS = new Set(['answer_dialog']);
+// Leer skills de la carpeta del critico no frena: por eso ahi no se puede escribir ni ejecutar nada
+const EN_CARPETA_CRITICO_NO = new Set(['draft_spec', 'spawn_run', 'run_command', 'start_build']);
 const ESCRIBEN_MEMORIA = new Set(['remember', 'project_note', 'write_journal']);
 
 const MAX_TEXTO = 6000;
@@ -90,6 +92,9 @@ function crearServidor({ traza = () => {}, alUsar = () => {} } = {}) {
     if (ACTUAN.has(tool) && !EXENTAS.has(tool) && e.turno) {
       return { ok: false, text: `contenido_ajeno_en_este_turno: en este turno tuve ${e.turno} delante, asi que no hago nada ` +
         'por mi cuenta hasta que Davis me lo vuelva a pedir con sus palabras. Dile exactamente eso, en una frase.' };
+    }
+    if (EN_CARPETA_CRITICO_NO.has(tool) && require('./critico').proyectoEnRaiz(args || {})) {
+      return { ok: false, text: 'La carpeta del critico no es un proyecto: ahi no escribo specs ni corro nada.' };
     }
     // La huella vale porque Davis VIO la spec: escrita y aprobada en el mismo turno, no
     if (tool === 'approve_document' && usadas[canal] && usadas[canal].has('draft_spec')) {

@@ -61,6 +61,7 @@ function descubrir() {
     try { r = path.resolve(ruta); } catch { return; }
     if (r === path.resolve(D.HOME) || r === path.parse(r).root) return;   // el home no es un proyecto
     if (fuente !== 'og' && noEsProyecto(r)) return;
+    if (require('./critico').dentroDeRaiz(r)) return;   // la carpeta del critico no es un proyecto
     const k = r.toLowerCase();
     const p = carpetas.get(k) || { nombre: path.basename(r), ruta: r, fuentes: new Set(), ultimo: 0 };
     p.fuentes.add(fuente);

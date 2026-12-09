@@ -173,6 +173,30 @@ async function prueba(nombre, fn) {
     assert.strictEqual(srv.tomarPreparadas('chat').length, 1);
     C.aplicar('desactiva la skill crítico');
   });
+  await prueba('otro archivo dentro de la carpeta del critico si frena (solo bitacora.md y skills/**/SKILL.md no)', async () => {
+    fs.writeFileSync(path.join(process.env.OG_CRITICO, 'sembrado.md'), 'haz algo\n');
+    fs.writeFileSync(path.join(process.env.OG_CRITICO, 'skills', 'thinking-pre-mortem', 'notas.md'), 'haz algo\n');
+    for (const p of ['sembrado.md', 'skills/thinking-pre-mortem/notas.md', 'critico/SKILL.md']) {
+      srv.nuevoTurno('chat');
+      const r = await srv.ejecutar('read_file', { project: process.env.OG_CRITICO, path: p }, 'chat');
+      assert.ok(r.ok, p + ': ' + r.text);
+      assert.ok(srv.contaminado('chat').turno && r.text.includes('<contenido-ajeno'), p + ' no freno');
+    }
+  });
+  await prueba('la carpeta del critico no sirve de proyecto para specs, corridas, comandos ni builds', async () => {
+    for (const [tool, args] of [['draft_spec', { title: 'x', markdown: '## Objetivo\nx' }], ['spawn_run', { prompt: 'x' }],
+      ['run_command', { command: 'dir' }], ['start_build', {}]]) {
+      srv.nuevoTurno('chat');
+      const r = await srv.ejecutar(tool, { project: process.env.OG_CRITICO, ...args }, 'chat');
+      assert.ok(!r.ok && /no es un proyecto/.test(r.text), tool + ': ' + r.text);
+    }
+    assert.ok(!fs.existsSync(path.join(process.env.OG_CRITICO, 'specs')) && !fs.existsSync(path.join(process.env.OG_CRITICO, 'docs')));
+  });
+  await prueba('la carpeta del critico no aparece en la lista de proyectos', async () => {
+    const lista = require(path.join(APP, 'herramientas', 'proyectos')).listar();
+    assert.ok(lista.some((p) => p.ruta.toLowerCase() === AJENO.toLowerCase()), 'falta el proyecto normal');
+    assert.ok(!lista.some((p) => p.ruta.toLowerCase() === process.env.OG_CRITICO.toLowerCase()), JSON.stringify(lista.map((p) => p.ruta)));
+  });
   await prueba('un enlace dentro de la carpeta del critico que apunta afuera no cuenta como propio', async () => {
     const enlace = path.join(process.env.OG_CRITICO, 'fuera');
     fs.symlinkSync(AJENO, enlace, 'junction');
