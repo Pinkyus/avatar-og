@@ -253,11 +253,12 @@ se encontraron así:
   lo que hubiera en el disco al momento del clic. Si la spec cambiaba entre que la
   tarjeta se mostró y el clic, Davis firmaba texto que no vio. Ahora la
   tarjeta manda la huella de lo que mostró y `aprobar()` la compara.
-- **Telegram congelaba a og** (Auditoría 2.I1). La Auditoría 3 había hecho que
-  cualquier línea de un canal que no fuera chat o voz contara como ajena y frenara
-  todos los turnos del proceso. Davis también habla con og por Telegram, así que
-  og quedaba sin poder actuar. La corrección: solo frena lo marcado con `MARCA_AJENO`, y solo el
-  primer turno.
+- **Un freno que dejaba a og sin manos** (ronda 2). Para cerrar un hallazgo de la ronda 1,
+  el orquestador pidió que toda línea del diario que no viniera de chat o voz contara como
+  ajena. Davis también le escribe a og por Telegram, así que una sola línea suya frenaba
+  todos los turnos del día. El auditor de la ronda 2 lo encontró antes de que llegara a
+  `main`. La corrección: solo frena lo marcado con `MARCA_AJENO`, solo el primer turno, y
+  "empezar de cero" corta el diario.
 - **La voz entraba al chat limpia** (Auditoría 2.I2). En la voz las acciones ya
   pedían clic, pero lo dicho por voz llegaba al chat como novedad y ahí no frenaba.
 - **`open_in_browser` como canal de salida** (Auditorías 11 y 2.M3). Primero abría
