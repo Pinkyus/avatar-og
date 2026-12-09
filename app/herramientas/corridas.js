@@ -30,6 +30,8 @@ const vivas = new Map();   // id -> { proc, timer }
 const rutaDe = (id) => path.join(D.CORRIDAS, id);
 function leer(id) { return D.leerJSON(path.join(rutaDe(id), 'estado.json'), null); }
 function guardar(c) {
+  // un estado final ya escrito (ej. la cancelacion) no se pisa con un guardado de "corriendo" que llega despues
+  if (!FINALES.has(c.estado)) { const d = leer(c.id); if (d && FINALES.has(d.estado)) return; }
   fs.mkdirSync(rutaDe(c.id), { recursive: true });
   D.escribirJSON(path.join(rutaDe(c.id), 'estado.json'), c);
   try { deps.alCambiar(c); } catch {}

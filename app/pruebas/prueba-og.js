@@ -560,7 +560,7 @@ fs.writeFileSync(path.join(PROY, '.env'), 'CLAVE=secreta\n');
     corridas.configurar({ buscarClaude: () => 'claude-falso.exe', entornoLimpio: () => ({}), alTerminar: () => {},
       spawn: () => { proc = new EventEmitter(); proc.pid = 0; proc.stdin = new PassThrough(); proc.stdout = new PassThrough(); proc.stderr = new PassThrough(); return proc; } });
     const c = corridas.lanzar({ proyecto: { nombre: path.basename(ruta), ruta }, prompt: 'x', modelo: 'haiku', limiteMs: 0 });
-    await alArrancar(c);
+    await alArrancar(c, proc);
     proc.stdout.write(JSON.stringify({ type: 'result', subtype: 'success', is_error: false, result: final }) + '\n');
     await new Promise((r) => setImmediate(r));
     proc.emit('close', 0);
@@ -604,6 +604,20 @@ fs.writeFileSync(path.join(PROY, '.env'), 'CLAVE=secreta\n');
     await hasta(() => (corridas.leer(c.id) || {}).commits);
     const [l] = corridas.leer(c.id).commits;
     assert.ok(/^[0-9a-f]+ arreglay+$/.test(l) && l.length === 200, JSON.stringify(l));
+  });
+  await prueba('una corrida cancelada no vuelve a "corriendo" por un guardado que llega despues', async () => {
+    const DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'og-cancelada-'));
+    const estado = (id) => corridas.leer(id).estado;
+    const c = await correrFalsa(DIR, async (c, proc) => {
+      // como cancelar(): escribe el final en disco mientras el proceso sigue mandando eventos
+      D.escribirJSON(path.join(D.CORRIDAS, c.id, 'estado.json'), { ...corridas.leer(c.id), estado: 'cancelada', terminada: new Date().toISOString() });
+      proc.stdout.write(JSON.stringify({ type: 'system', subtype: 'init', session_id: 's1', model: 'haiku' }) + '\n');
+      proc.stdout.write(JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text: 'sigo' }], usage: { output_tokens: 1 } } }) + '\n');
+      await new Promise((r) => setTimeout(r, 100));
+      assert.strictEqual(estado(c.id), 'cancelada', 'un guardado periodico la piso');
+    }, 'Listo.');
+    await new Promise((r) => setTimeout(r, 100));
+    assert.strictEqual(estado(c.id), 'cancelada');
   });
   await prueba('git de og no lanza lo que la corrida dejo en .git/config (log.showSignature + gpg.program)', async () => {
     const REPO = fs.mkdtempSync(path.join(os.tmpdir(), 'og-repo-gpg-'));
