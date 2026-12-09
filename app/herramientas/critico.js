@@ -139,7 +139,12 @@ const MAX_ENTRADA = 1500;
 function validarEntrada(entrada) {
   if (!/^## \d{4}-\d{2}-\d{2} · \S/.test(entrada)) return 'La entrada tiene que empezar con "## AAAA-MM-DD · tema".';
   if (entrada.length > MAX_ENTRADA) return `La entrada pasa de ${MAX_ENTRADA} caracteres: acortala.`;
-  if (entrada.split(/\r?\n/).slice(1).some((l) => /^\s*#/.test(l))) return 'Solo la primera linea puede empezar con #.';
+  // saltos de linea raros: un visor los toma como linea nueva y ahi cabria un encabezado
+  if (/[\r\u0085\u2028\u2029\v\f]/.test(entrada)) return 'La entrada tiene saltos de linea raros: usa solo saltos normales.';
+  const resto = entrada.split('\n').slice(1);
+  if (resto.some((l) => /^\s*#/.test(l))) return 'Solo la primera linea puede empezar con #.';
+  // "---" o "===" bajo una linea la vuelve encabezado (setext)
+  if (resto.some((l) => /^\s*(-{2,}|={2,})\s*$/.test(l))) return 'Sin lineas de solo guiones o iguales: convierten la anterior en encabezado.';
   return null;
 }
 

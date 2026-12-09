@@ -248,6 +248,20 @@ async function prueba(nombre, fn) {
       assert.strictEqual(srv.tomarPreparadas('chat').length, 0);
     }
   });
+  await prueba('critic_log: rechaza saltos de linea raros (cada uno) y subrayados setext', async () => {
+    const malas = ['\r', '\u0085', '\u2028', '\u2029', '\v', '\f'].map((s) => `## 2026-12-08 · tema\n- bien${s}## 2026-12-09 · falsa`);
+    malas.push('## 2026-12-08 · tema\n- bien\r\n- tambien');
+    for (const sub of ['---', '==', '  ----  ', '===']) malas.push(`## 2026-12-08 · tema\nEntrada falsa\n${sub}\n- x`);
+    for (const e of malas) {
+      srv.nuevoTurno('chat');
+      const r = await srv.ejecutar('critic_log', { entry: e }, 'chat');
+      assert.strictEqual(r.ok, false, JSON.stringify(e));
+      assert.strictEqual(srv.tomarPreparadas('chat').length, 0);
+    }
+    srv.nuevoTurno('chat');
+    assert.ok((await srv.ejecutar('critic_log', { entry: '## 2026-12-08 · tema\n- Lentes usadas: pre-mortem - y via negativa' }, 'chat')).ok, 'una entrada normal pasa');
+    srv.tomarPreparadas('chat');
+  });
   await prueba('critic_log: la ventana para cancelar crece con el largo', async () => {
     srv.nuevoTurno('chat');
     const e = '## 2026-12-08 · tema\n' + '- ' + 'y'.repeat(1000);
