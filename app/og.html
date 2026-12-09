@@ -73,6 +73,9 @@
   .chip.pausado .punto, .chip.apagado .punto { background: rgba(207, 227, 243, 0.35); }
   .chip.preparando .punto { background: #e8b44c; animation: latido 1.2s ease-in-out infinite; }
   .chip.problema { color: #f0a58c; border-color: rgba(240, 165, 140, 0.35); }
+  /* chip del modo critico: visible mientras Davis lo tenga activado */
+  #chipCritico { height: 20px; margin-left: 8px; cursor: default; text-transform: none; letter-spacing: 0.5px; color: #e8b44c; border-color: rgba(232, 180, 76, 0.4); background: rgba(232, 180, 76, 0.08); }
+  #chipCritico[hidden] { display: none; }
   .chip.problema .punto { background: #f0806a; }
   @keyframes latido { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.35; transform: scale(0.75); } }
   @media (prefers-reduced-motion: reduce) { .chip .punto { animation: none !important; } }
@@ -221,7 +224,7 @@
 </div>
 
 <div id="abajo" role="region" aria-label="Conversacion con og">
-  <div class="rotulo">conversacion</div>
+  <div class="rotulo">conversacion<span class="chip" id="chipCritico" hidden title="Modo crítico: di «desactiva la skill crítico» para salir">crítico</span></div>
   <div id="hilo" aria-live="polite"></div>
   <div id="sobre" hidden><span class="txt"></span><button id="btnSoltar" title="Quitar: el chat deja de hablar de esto" aria-label="Quitar el contexto del tablero">×</button></div>
   <div id="entrada">
@@ -636,6 +639,7 @@ og.alRecibir((m) => {
     case 'interrupcion-fin': finCorte(m.decision); break;
     case 'despertada': sonidoDespertar(); estado('te escucho'); break;
     case 'despertar-estado': pintarChip(m.valor); break;
+    case 'critico': $('chipCritico').hidden = !m.activo; break;
     case 'visible': orbe.pausar(!m.valor); break;
     case 'pensar': st.pensandoFuera = m.valor; actualizarOrbe(); break;
     case 'decir': encolar(m.audio, m.urgente); break;          // frase de la llamada, o un aviso

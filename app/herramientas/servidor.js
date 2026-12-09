@@ -23,7 +23,7 @@ const crypto = require('crypto');
 const D = require('../datos');
 const { NOMBRES } = require('./catalogo');
 
-const MODULOS = ['memoria', 'codigo', 'web', 'pantalla', 'uso', 'conexiones', 'sesiones', 'corridas', 'builds'];
+const MODULOS = ['memoria', 'codigo', 'web', 'pantalla', 'uso', 'conexiones', 'sesiones', 'corridas', 'builds', 'critico'];
 const HANDLERS = {};
 for (const m of MODULOS) Object.assign(HANDLERS, require('./' + m).handlers);
 
@@ -41,8 +41,10 @@ const CONTAMINAN_CLI = { WebSearch: 'una busqueda web', WebFetch: 'una pagina we
 // Las que actuan. answer_dialog es una sola tecla: no lleva texto de nadie, y
 // negarla romperia el flujo mas comun (como TAINT_EXEMPT_ACTING en JARVIS).
 const ACTUAN = new Set(['steer_session', 'spawn_run', 'start_build', 'run_command', 'draft_spec', 'create_project',
-  'enable_session_inbox', 'approve_document', 'cancel_run', 'remember', 'project_note', 'write_journal']);
+  'enable_session_inbox', 'approve_document', 'cancel_run', 'remember', 'project_note', 'write_journal', 'critic_log']);
 const EXENTAS = new Set(['answer_dialog']);
+// Leer skills de la carpeta del critico no frena: por eso ahi no se puede escribir ni ejecutar nada
+const EN_CARPETA_CRITICO_NO = new Set(['draft_spec', 'spawn_run', 'run_command', 'start_build']);
 const ESCRIBEN_MEMORIA = new Set(['remember', 'project_note', 'write_journal']);
 
 const MAX_TEXTO = 6000;
@@ -91,6 +93,9 @@ function crearServidor({ traza = () => {}, alUsar = () => {} } = {}) {
       return { ok: false, text: `contenido_ajeno_en_este_turno: en este turno tuve ${e.turno} delante, asi que no hago nada ` +
         'por mi cuenta hasta que Davis me lo vuelva a pedir con sus palabras. Dile exactamente eso, en una frase.' };
     }
+    if (EN_CARPETA_CRITICO_NO.has(tool) && require('./critico').proyectoEnRaiz(args || {})) {
+      return { ok: false, text: 'La carpeta del critico no es un proyecto: ahi no escribo specs ni corro nada.' };
+    }
     // La huella vale porque Davis VIO la spec: escrita y aprobada en el mismo turno, no
     if (tool === 'approve_document' && usadas[canal] && usadas[canal].has('draft_spec')) {
       return { ok: false, text: 'spec_recien_escrita: la spec la escribi en este mismo turno y Davis todavia no la ve. ' +
@@ -100,7 +105,9 @@ function crearServidor({ traza = () => {}, alUsar = () => {} } = {}) {
     try { r = await HANDLERS[tool](args || {}, { canal }); }
     catch (err) { traza(`herramienta ${tool} fallo: ${err.stack || err.message}`); return { ok: false, text: `Se me cayo ${tool}: ${err.message}` }; }
     r = r || { ok: false, text: 'Sin respuesta.' };
-    if (CONTAMINAN[tool]) api.marcar(canal, CONTAMINAN[tool]);
+    // La carpeta del critico es de Davis: leerla no frena (critico.js)
+    const contamina = CONTAMINAN[tool] && !(tool === 'read_file' && require('./critico').lecturaPropia(args || {}));
+    if (contamina) api.marcar(canal, CONTAMINAN[tool]);
     if (r.ok) (usadas[canal] = usadas[canal] || new Set()).add(tool);
     try { alUsar(canal, tool, Boolean(r.ok)); } catch {}
     if (r.preparar) {
@@ -108,7 +115,7 @@ function crearServidor({ traza = () => {}, alUsar = () => {} } = {}) {
     }
     let text = String(r.text || '');
     if (text.length > MAX_TEXTO) text = text.slice(0, MAX_TEXTO) + '\n(...recortado)';
-    if (CONTAMINAN[tool] && r.ok) text = ajeno(CONTAMINAN[tool], text);
+    if (contamina && r.ok) text = ajeno(CONTAMINAN[tool], text);
     return { ok: Boolean(r.ok), text, image: r.image };
   }
 

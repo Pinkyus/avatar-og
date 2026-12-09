@@ -7,7 +7,7 @@
 //   tablero.html             el tablero dentro del panel: inicio (atencion, proyectos y corridas), sesiones, memoria, specs, uso
 //   cerebro.js               un claude.exe vivo por canal (chat, voz)
 //   llamada.js + oido/voz.py la llamada: Whisper -> cerebro -> frases -> edge-tts
-//   herramientas/            las 34 herramientas, el servidor MCP y el freno de contenido ajeno
+//   herramientas/            las 35 herramientas, el servidor MCP y el freno de contenido ajeno
 //   oido.py + despertar.js   "Oye og": el oido escucha el microfono y despierta a og
 //   interrumpir.js           hablarle encima a og: se calla y escucha
 //
@@ -29,6 +29,10 @@ const D = require('./datos');
 D.preparar();
 const { crearLlamada } = require('./llamada');
 const { crearCerebro, lineaContexto, esParar, esEmpezarDeCero, leerDiario, buscarClaude, entornoLimpio, DIARIO } = require('./cerebro');
+const critico = require('./herramientas/critico');
+critico.alCambiar((activo) => enviar({ tipo: 'critico', activo }));   // el chip "critico" del chat
+// la huella de la ultima SKILL.md cargada: si cambia, og avisa (ajustes ya se cargo arriba: funcion, no valor)
+critico.configurar({ leer: () => ajustes.huellaCritico || null, guardar: (h) => { ajustes.huellaCritico = h; guardarAjustes(); } });
 const { crearServidor } = require('./herramientas/servidor');
 const sesiones = require('./herramientas/sesiones');
 const corridas = require('./herramientas/corridas');
@@ -103,6 +107,7 @@ function crearVentana() {
   win.webContents.on('did-finish-load', () => {
     enviar({ tipo: 'volumen', valor: ajustes.volumen });
     enviar({ tipo: 'visible', valor: win.isVisible() });   // con --fondo nace escondida: el tablero no sondea
+    enviar({ tipo: 'critico', activo: critico.activo() });   // el chip sobrevive a recargar la pagina
     actualizarBandeja();
   });
   win.once('ready-to-show', () => { if (!FONDO || process.env.OG_CAPTURA_VISIBLE) win.show(); });
@@ -267,7 +272,7 @@ async function procesarPreparadas(canal) {
     let cancelada = false;
     const fin = new Promise((resolve) => pendientes.set(id, { cancelar: () => { cancelada = true; resolve(); } }));
     // La lectura: en la llamada se dice; siempre se muestra la tarjeta con cuenta regresiva
-    let espera = VENTANA_CANCELAR_MS;
+    let espera = a.ms || VENTANA_CANCELAR_MS;
     if (llamada.activa) {
       const audio = await llamada.sintetizarAviso(a.leer);
       if (audio) { enviar({ tipo: 'decir', audio }); espera += Math.round(audio.length / 6); }   // ~48 kbps: bytes/6 = ms
@@ -353,6 +358,11 @@ ipcMain.handle('chat-preguntar', async (_e, texto, sobre) => {
     cerebroChat.calentar();
     return 'Listo, empece de cero: no tengo nada leido.';
   }
+  // "activa/desactiva la skill critico": solo con lo que Davis escribio, antes de juntarlo con nada
+  const c = critico.aplicar(texto);
+  if (c && !c.resto) return c.respuesta;
+  if (c && c.aviso) enviar({ tipo: 'diario', quien: 'og', texto: c.aviso, canal: '' });
+  if (c) texto = c.resto;
   const ctx = contextoDelTablero(sobre);
   // lo elegido ya no existe (se borro la corrida, se movio el proyecto): la ventana suelta el chip
   if (sobre && !ctx) { traza('chat: lo elegido en el tablero ya no existe'); enviar({ tipo: 'sin-contexto' }); }
