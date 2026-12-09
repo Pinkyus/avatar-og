@@ -586,6 +586,29 @@ fs.writeFileSync(path.join(PROY, '.env'), 'CLAVE=secreta\n');
     const rs = corridas.leer(s.id);
     assert.ok(rs.estado === 'terminada' && !rs.inicio && !('commits' in rs) && !rs.pr, JSON.stringify(rs));
   });
+  await prueba('git de og no lanza lo que la corrida dejo en .git/config (log.showSignature + gpg.program)', async () => {
+    const REPO = fs.mkdtempSync(path.join(os.tmpdir(), 'og-repo-gpg-'));
+    const MARCA = path.join(REPO, 'MARCA');
+    const g = (...a) => execFileSync('git', ['-C', REPO, '-c', 'user.name=prueba', '-c', 'user.email=prueba@ejemplo.test', ...a], { windowsHide: true, encoding: 'utf8' });
+    g('init', '-q'); g('commit', '-q', '--allow-empty', '-m', 'antes');
+    const c = await correrFalsa(REPO, async (c) => {
+      await hasta(() => c.inicio);
+      // la corrida hace un commit "firmado" y deja su programa de firmas en la config del repo
+      g('commit', '-q', '--allow-empty', '-m', 'firmado');
+      const [cab, cuerpo] = g('cat-file', 'commit', 'HEAD').split(/\n\n([\s\S]*)/);
+      const obj = path.join(REPO, 'obj.txt');
+      fs.writeFileSync(obj, cab + '\ngpgsig -----BEGIN PGP SIGNATURE-----\n \n iQEzBAABCAAdFiEE\n -----END PGP SIGNATURE-----\n\n' + cuerpo);
+      g('update-ref', 'HEAD', g('hash-object', '-t', 'commit', '-w', obj).trim());
+      fs.writeFileSync(path.join(REPO, 'gpg.sh'), `#!/bin/sh\necho x > "${MARCA.replace(/\\/g, '/')}"\n`);
+      g('config', 'log.showSignature', 'true'); g('config', 'gpg.program', path.join(REPO, 'gpg.sh').replace(/\\/g, '/'));
+    }, 'Listo.');
+    await hasta(() => (corridas.leer(c.id) || {}).commits);
+    assert.deepStrictEqual(corridas.leer(c.id).commits.map((l) => l.split(' ')[1]), ['firmado']);
+    assert.ok(!fs.existsSync(MARCA), 'og lanzo gpg.program');
+    // control: un git log comun si lo lanza (la trampa de la prueba funciona)
+    g('log', '-n', '1');
+    assert.ok(fs.existsSync(MARCA), 'la trampa no se armo: la prueba no prueba nada');
+  });
   await prueba('create_project rechaza nombres con rutas', async () => {
     for (const n of ['..\\fuera', 'C:\\x', 'a/b', '.oculto', '']) assert.strictEqual(P.nombreSeguro(n), null, n);
   });

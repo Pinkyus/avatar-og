@@ -66,7 +66,10 @@ function normalizarModelo(m) {
 
 // Lo que produjo la corrida: sus commits (si la carpeta es un repo git) y el PR que nombro al terminar.
 // git va con execFile y argumentos: nada pasa por una consola. Fuera de un repo falla y no se anota nada.
-const git = (ruta, args, cb) => execFile('git', ['-C', ruta, ...args], { windowsHide: true, timeout: 10000 }, (e, out) => cb(e ? null : String(out)));
+// El .git/config lo pudo tocar la corrida: nada de lo que ahi se configure lanza un programa (firmas, hooks, fsmonitor, pager).
+const GIT_SEGURO = ['-c', 'core.fsmonitor=false', '-c', 'core.pager=cat', '-c', 'log.showSignature=false', '-c', 'gpg.program=false', '-c', 'core.hooksPath=NUL'];
+const git = (ruta, args, cb) => execFile('git', [...GIT_SEGURO, '-C', ruta, ...args],
+  { windowsHide: true, timeout: 10000, env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' } }, (e, out) => cb(e ? null : String(out)));
 const PR = /https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+/;
 const esPr = (u) => typeof u === 'string' && (u.match(PR) || [])[0] === u;
 
@@ -144,7 +147,7 @@ function lanzar({ proyecto, prompt, modelo, tipo = 'corrida', retomar = null, li
     deps.soltarPropio(proc.pid);
     eventos.end();
     // Sus commits (los ultimos 10), tambien si la cancelaron. Llega despues del guardar final de abajo.
-    if (c.inicio) git(c.ruta, ['log', '--format=%h %s', '-n', '10', c.inicio + '..HEAD', '--'], (o) => {
+    if (c.inicio) git(c.ruta, ['log', '--no-show-signature', '--format=%h %s', '-n', '10', c.inicio + '..HEAD', '--'], (o) => {
       const a = leer(id);
       if (a && o !== null) { a.commits = o.split('\n').filter(Boolean); guardar(a); }
     });
