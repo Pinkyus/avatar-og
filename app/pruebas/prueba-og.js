@@ -412,7 +412,8 @@ fs.writeFileSync(path.join(PROY, '.env'), 'CLAVE=secreta\n');
   const net = require('net'), http = require('http');
   await prueba('IPs privadas y publicas', async () => {
     for (const ip of ['127.0.0.1', '127.8.9.1', '10.1.2.3', '172.16.0.1', '172.31.255.255', '192.168.1.1', '169.254.169.254', '0.0.0.0', '::1', 'fc00::1', 'fd12::1', '::ffff:127.0.0.1', '::ffff:7f00:1',
-      '198.18.0.1', '198.19.255.255', '192.0.0.8', 'fec0::1', '::7f00:1', '::10.0.0.1', '64:ff9b::7f00:1', '64:ff9b::192.168.1.1', '2002:c0a8:101::1', '2002:7f00:1::']) assert.ok(red.ipPrivada(ip), ip);
+      '198.18.0.1', '198.19.255.255', '192.0.0.8', 'fec0::1', '::7f00:1', '::10.0.0.1', '64:ff9b::7f00:1', '64:ff9b::192.168.1.1', '2002:c0a8:101::1', '2002:7f00:1::',
+      '2001:0:4136:e378:8000:63bf:3fff:fdd2', '64:ff9b:1::808:808', '::ffff:0:7f00:1', '::ffff:0:10.1.2.3']) assert.ok(red.ipPrivada(ip), ip);
     for (const ip of ['93.184.216.34', '172.32.0.1', '8.8.8.8', '2606:4700::1', '64:ff9b::808:808', '2002:808:808::1', '198.20.0.1']) assert.ok(!red.ipPrivada(ip), ip);
   });
   const FALSO = { 'publico.test': ['93.184.216.34'], 'interno.test': ['10.0.0.5'], 'mixto.test': ['93.184.216.34', '127.0.0.1'] };
@@ -450,6 +451,28 @@ fs.writeFileSync(path.join(PROY, '.env'), 'CLAVE=secreta\n');
       assert.strictEqual((await pedir(r.loc)).code, 403, 'la redireccion a localhost se niega');
       assert.deepStrictEqual(pedidas, ['93.184.216.34:443', '93.184.216.34:80'], 'solo conecto a la IP revisada');
     } finally { px.cerrar(); eco.close(); web.close(); }
+  });
+  await prueba('proxy: corta el tunel que no conecta (espera) o que queda callado (quieto)', async () => {
+    const mudo = net.createServer(() => {});   // acepta y nunca habla
+    await new Promise((r) => mudo.listen(0, '127.0.0.1', r));
+    const abrir = async (conectar, ms) => {
+      const px = red.crearProxy({ resolver: resolverFalso, conectar, esperaMs: ms.espera, quietoMs: ms.quieto });
+      const puerto = await px.iniciar();
+      const t0 = Date.now();
+      const linea = await new Promise((res) => {
+        const s = net.connect(puerto, '127.0.0.1', () => s.write('CONNECT publico.test:443 HTTP/1.1\r\nHost: publico.test:443\r\n\r\n'));
+        let b = ''; s.on('data', (d) => { b += d; }); s.on('close', () => res(b.split('\r\n')[0])); s.on('error', () => {});
+      });
+      px.cerrar();
+      return { linea, ms: Date.now() - t0 };
+    };
+    // nunca conecta: un socket a un puerto que no responde (sin 'connect')
+    const r1 = await abrir(() => new net.Socket(), { espera: 300, quieto: 60000 });
+    assert.ok(!/200/.test(r1.linea) && r1.ms < 5000, JSON.stringify(r1));
+    // conecta pero nadie habla: se cierra por quieto, no por espera
+    const r2 = await abrir(() => net.connect(mudo.address().port, '127.0.0.1'), { espera: 60000, quieto: 300 });
+    assert.ok(/200/.test(r2.linea) && r2.ms < 5000, JSON.stringify(r2));
+    mudo.close();
   });
 
   await prueba('open_in_browser no abre destinos privados', async () => {
