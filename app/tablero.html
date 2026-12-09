@@ -185,8 +185,10 @@ const ETQ = { en_cola: 'en cola', corriendo: 'trabajando', terminada: 'terminada
 const ACTIVA = ['en_cola', 'corriendo'];
 const FINAL = ['terminada', 'fallo', 'tiempo', 'cancelada', 'pregunto'];
 const misma = (a, b) => String(a || '').replace(/\//g, '\\').replace(/\\+$/, '').toLowerCase() === String(b || '').replace(/\//g, '\\').replace(/\\+$/, '').toLowerCase();
-// Terminada y sin abrir (los ultimos 3 dias): pide atencion. Cancelada no: la cancelo Davis.
-const porRevisar = (c, rev, ahora) => FINAL.includes(c.estado) && c.estado !== 'cancelada' && !rev.includes(c.id) && ahora - (Date.parse(c.terminada || c.creada) || 0) < 3 * 86400000;
+// Final y sin abrir: pide atencion. Un fallo (o se paso de tiempo, o pregunto) la pide hasta que Davis lo abra, por viejo que sea;
+// una terminada bien, solo los ultimos 3 dias. Cancelada no: la cancelo Davis.
+const porRevisar = (c, rev, ahora) => FINAL.includes(c.estado) && c.estado !== 'cancelada' && !rev.includes(c.id) &&
+  (c.estado !== 'terminada' || ahora - (Date.parse(c.terminada || c.creada) || 0) < 3 * 86400000);
 // La franja "Necesita tu atencion": fallos y terminadas sin revisar, permisos pendientes, specs sin aprobar. Lo urgente primero.
 function atencion(d, rev, ahora) {
   const out = [];
@@ -209,7 +211,7 @@ function pasa(c, filtro, rev, ahora) {
   return true;
 }
 // Proyectos al centro: cada uno con sus corridas a la vista (activas y por revisar); las sin proyecto, "sueltas".
-// Lo terminado y revisado (o cancelado, o de hace mas de 3 dias) se archiva solo en el historial.
+// Lo final y revisado, lo cancelado y lo terminado bien hace mas de 3 dias se archivan solos en el historial.
 // Un proyecto sin nada que mostrar queda en "otros". Con un filtro solo quedan las corridas que pasan.
 function agrupar(d, rev, ahora, filtro = 'todas') {
   const aLaVista = (c) => ACTIVA.includes(c.estado) || porRevisar(c, rev, ahora);
