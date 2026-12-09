@@ -296,6 +296,7 @@ function pintarInicio() {
   for (const [k, t] of Object.entries(FILTROS)) {
     const n = k === 'todas' ? 0 : datos.corridas.filter((c) => pasa(c, k, sel.revisadas, ahora)).length;
     const b = el('button', '', n ? `${t} (${n})` : t);
+    b.dataset.clave = k;   // estable: el texto cambia con la cuenta
     b.setAttribute('aria-pressed', String(sel.filtro === k));
     b.onclick = () => { sel.filtro = k; pintar('inicio'); };
     fs.append(b);
@@ -307,7 +308,8 @@ function pintarInicio() {
   if (grid.children.length) raiz.append(grid);
   else raiz.append(el('div', 'vacio', sel.filtro === 'todas' ? 'Nada en marcha. og lanza corridas desde el chat o la llamada ("lanza una corrida en...").' : 'Ninguna corrida a la vista con ese filtro.'));
   if (g.otros.length) raiz.append(plegado('otros', `Otros proyectos (${g.otros.length})`, g.otros.map((p) => fila(p.nombre, corto(p.ruta), hace(p.ultimo), null, () => abrirProyecto(p), elegido('proyecto', p.ruta)))));
-  raiz.append(plegado('historial', `Historial (${g.historial.length})`, g.historial.slice(0, 50).map((c) => filaCorrida(c, null))));
+  const n = g.historial.length;
+  raiz.append(plegado('historial', n > 50 ? `Historial (ultimas 50 de ${n})` : `Historial (${n})`, g.historial.slice(0, 50).map((c) => filaCorrida(c, null))));
 }
 
 // ───────────── Detalle: actividad y resultado, con volver ─────────────

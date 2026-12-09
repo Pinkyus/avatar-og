@@ -154,15 +154,17 @@ const PASOS = [
   })()`,
   // 7) filtros por estado y el historial plegado, que sigue abierto tras un refresco si Davis lo abrio
   `(async () => { ${PRE}
-    const filtro = (t) => [...document.querySelectorAll('#inicio .filtros button')].find((b) => b.textContent.startsWith(t));
-    filtro('Trabajando').click(); await d(200);
+    const filtro = (k) => document.querySelector('#inicio .filtros button[data-clave="' + k + '"]');
+    filtro('trabajando').click(); await d(200);
     const trabajando = nombres();
-    filtro('Terminadas').click(); await d(200);
+    filtro('terminadas').click(); await d(200);
     const terminadas = { tarjetas: nombres(), historial: document.querySelectorAll('#inicio details.historial .fila').length };
-    filtro('Todas').click(); await d(200);
+    filtro('todas').click(); await d(200);
     document.querySelector('#inicio details.historial summary').click(); await d(4500);
-    const r = { trabajando, terminadas, todas: nombres().length, abierto: document.querySelector('#inicio details.historial').open };
-    veredicto('P7', r.trabajando.join() === 'sueltas' && r.terminadas.tarjetas.length === 0 && r.terminadas.historial === 3 && r.todas === 3 && r.abierto, r);
+    const r = { trabajando, terminadas, todas: nombres().length, abierto: document.querySelector('#inicio details.historial').open,
+      claves: [...document.querySelectorAll('#inicio .filtros button')].map((b) => b.dataset.clave).join(), titulo: document.querySelector('#inicio details.historial summary').textContent };
+    veredicto('P7', r.trabajando.join() === 'sueltas' && r.terminadas.tarjetas.length === 0 && r.terminadas.historial === 3 && r.todas === 3 && r.abierto &&
+      r.claves === 'todas,trabajando,revisar,terminadas' && r.titulo === 'Historial (3)', r);
   })()`,
   // 8) lo elegido ya no existe (una corrida borrada): al mandar, main avisa y el chip se va
   `(async () => { ${PRE}
