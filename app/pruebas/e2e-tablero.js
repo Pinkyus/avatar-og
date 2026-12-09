@@ -210,7 +210,7 @@ p.on('exit', () => {
   let mal = 0;
   // P6: el mensaje llego al cerebro con el proyecto elegido
   let log = ''; try { log = fs.readFileSync(path.join(BASE, 'og.log'), 'utf8'); } catch {}
-  if (/chat: contexto del tablero: \[Davis tiene elegido en el tablero el proyecto huerto-demo/.test(log)) console.log('  ok   P6 contexto en el log');
+  if (/chat: contexto del tablero: \[Davis tiene elegido en el tablero un proyecto\..*proyecto: huerto-demo/.test(log)) console.log('  ok   P6 contexto en el log');
   else { mal++; console.log('  MAL  P6: el log no tiene el contexto del tablero'); }
   for (const paso of PASOS.map((_, i) => 'P' + i)) {
     const l = vistos.find((x) => /^P\d+ (OK|MAL) /.test(x) && x.startsWith(paso + ' '));
