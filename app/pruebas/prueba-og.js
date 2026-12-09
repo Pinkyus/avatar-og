@@ -586,6 +586,13 @@ fs.writeFileSync(path.join(PROY, '.env'), 'CLAVE=secreta\n');
     const rs = corridas.leer(s.id);
     assert.ok(rs.estado === 'terminada' && !rs.inicio && !('commits' in rs) && !rs.pr, JSON.stringify(rs));
   });
+  await prueba('esPr: solo https://github.com/<dueno>/<repo>/pull/<n>, entero', async () => {
+    assert.ok(corridas.esPr('https://github.com/a/b/pull/1'));
+    for (const u of ['https://github.com.evil.com/a/b/pull/1', 'https://x@github.com/a/b/pull/1', 'https://github.com/a/b/pull/1#f',
+      'http://github.com/a/b/pull/1', 'https://github.com/a/b/pull/1?x=y', ' https://github.com/a/b/pull/1', 'https://github.com/a/b/pull/x', 'javascript:alert(1)', null, 7]) {
+      assert.strictEqual(corridas.esPr(u), false, String(u));
+    }
+  });
   await prueba('el asunto de un commit se guarda sin caracteres de control ni de formato y hasta 200', async () => {
     const REPO = fs.mkdtempSync(path.join(os.tmpdir(), 'og-repo-asunto-'));
     const g = (...a) => execFileSync('git', ['-C', REPO, '-c', 'user.name=prueba', '-c', 'user.email=prueba@ejemplo.test', ...a], { windowsHide: true });
