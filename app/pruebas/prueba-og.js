@@ -707,6 +707,11 @@ fs.writeFileSync(path.join(PROY, '.env'), 'CLAVE=secreta\n');
     assert.deepStrictEqual(lineaContexto(null), { texto: '', ajeno: '' });
     assert.deepStrictEqual(lineaContexto({ tipo: 'otra' }), { texto: '', ajeno: '' });
   });
+  await prueba('contexto del tablero: nombre y ruta sin caracteres de control ni de formato (bidi, ancho cero)', async () => {
+    const p = lineaContexto({ tipo: 'proyecto', nombre: 'hu\u202Eerto\u200B\u0007', ruta: 'C:\\p\\\u2066hu\u0000erto\u00AD' });
+    assert.ok(p.texto.includes('proyecto: huerto\nruta: C:\\p\\huerto\n'), JSON.stringify(p.texto));
+    assert.ok(!/[\p{Cc}\p{Cf}]/u.test(p.texto.replace(/\n/g, '')), JSON.stringify(p.texto));
+  });
 
   console.log(`\n${ok} ok, ${mal} mal`);
   process.exit(mal ? 1 : 0);

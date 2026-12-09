@@ -176,8 +176,30 @@ const PASOS = [
     const antes = sobre();
     D.getElementById('caja').value = 'y esto?'; D.getElementById('btnEnviar').click();
     await d(4000);
-    const r = { antes, despues: sobre() };
-    veredicto('P8', r.antes === 'sobre: corrida en ninguna-parte' && r.despues === '', r);
+    const despues = sobre();
+    // si Davis elige otra cosa mientras tanto, el aviso (con el id de la que se fue) no le quita el chip nuevo
+    parent.ponerContexto({ tipo: 'corrida', id: '20261207-999999-borrada', titulo: 'corrida en ninguna-parte' });
+    D.getElementById('caja').value = 'y esto otro?'; D.getElementById('btnEnviar').click();
+    parent.ponerContexto({ tipo: 'proyecto', id: datos.proyectos.find((p) => p.nombre === 'huerto-demo').ruta, titulo: 'huerto-demo' });
+    await d(4000);
+    const r = { antes, despues, otraElegida: sobre() };
+    D.getElementById('btnSoltar').click();
+    veredicto('P8', r.antes === 'sobre: corrida en ninguna-parte' && r.despues === '' && r.otraElegida === 'sobre: huerto-demo', r);
+  })()`,
+  // 9) franja con mas de 6: muestra 6 y "y N más", que abre el resto; una corrida elegida (turno ajeno) avisa una sola vez
+  `(async () => { ${PRE}
+    const D = parent.document, real = datos, items = () => [...D.querySelectorAll('#atencion .item')].map((b) => b.textContent);
+    datos = { ...real, specs: [...real.specs, ...Array.from({ length: 6 }, (_, i) => ({ ruta: 'x' + i, rel: 'r', estado: 'pendiente', proyecto: 'demo-' + i }))] };
+    pintarFranja();
+    const antes = items();
+    D.querySelector('#atencion .item.mas').click();
+    const despues = items(), foco = D.activeElement.textContent;
+    datos = real; pintarFranja();
+    abrirCorrida(datos.corridas.find((c) => c.id === '${ID}')); await d(300);
+    for (const t of ['que paso?', 'y ahora?']) { D.getElementById('caja').value = t; D.getElementById('btnEnviar').click(); await d(3500); }
+    const avisos = [...D.querySelectorAll('#hilo .msg.og')].filter((m) => m.textContent.includes("og no guarda memoria hasta 'empezar de cero'")).length;
+    const r = { antes: antes.length, mas: antes[antes.length - 1], despues: despues.length, foco, avisos };
+    veredicto('P9', r.antes === 7 && r.mas === 'y 2 más' && r.despues === 8 && !despues.some((t) => t.startsWith('y ')) && r.foco === despues[6] && r.avisos === 1, r);
   })()`,
 ];
 
