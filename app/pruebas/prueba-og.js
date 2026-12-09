@@ -50,8 +50,8 @@ fs.writeFileSync(path.join(PROY, '.env'), 'CLAVE=secreta\n');
   console.log('\nCatalogo');
   // Solo se comprueba que exista la implementacion: NO se ejecutan (algunas
   // abren ventanas o tocan la configuracion de Claude Code de verdad).
-  await prueba('34 herramientas, todas con implementacion', async () => {
-    assert.strictEqual(NOMBRES.length, 34);
+  await prueba('35 herramientas, todas con implementacion', async () => {
+    assert.strictEqual(NOMBRES.length, 35);
     const impl = implementadas();
     for (const n of NOMBRES) assert.ok(impl.includes(n), 'falta ' + n);
   });

@@ -61,6 +61,7 @@ function descubrir() {
     try { r = path.resolve(ruta); } catch { return; }
     if (r === path.resolve(D.HOME) || r === path.parse(r).root) return;   // el home no es un proyecto
     if (fuente !== 'og' && noEsProyecto(r)) return;
+    if (require('./critico').dentroDeRaiz(r)) return;   // la carpeta del critico no es un proyecto
     const k = r.toLowerCase();
     const p = carpetas.get(k) || { nombre: path.basename(r), ruta: r, fuentes: new Set(), ultimo: 0 };
     p.fuentes.add(fuente);
@@ -118,7 +119,7 @@ function resolver(referencia) {
   // Una ruta absoluta que existe se acepta tal cual, salvo carpetas que no son proyectos
   if (path.isAbsolute(ref) && fs.existsSync(ref) && fs.statSync(ref).isDirectory()) {
     if (carpetaPrivada(ref)) return { problema: 'Esa carpeta no es un proyecto: no la toco.' };
-    recordar(ref);
+    if (!require('./critico').dentroDeRaiz(ref)) recordar(ref);   // la carpeta del critico no es un proyecto del tablero
     return { proyecto: { nombre: path.basename(ref), ruta: path.resolve(ref) } };
   }
   const lista = listar().filter((p) => p.existe);
