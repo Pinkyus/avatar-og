@@ -354,6 +354,8 @@ ipcMain.handle('chat-preguntar', async (_e, texto, sobre) => {
     return 'Listo, empece de cero: no tengo nada leido.';
   }
   const ctx = contextoDelTablero(sobre);
+  // lo elegido ya no existe (se borro la corrida, se movio el proyecto): la ventana suelta el chip
+  if (sobre && !ctx) { traza('chat: lo elegido en el tablero ya no existe'); enviar({ tipo: 'sin-contexto' }); }
   if (ctx) traza('chat: contexto del tablero: ' + ctx.texto.replace(/\s+/g, ' ').slice(0, 200) + (ctx.ajeno ? ' (frena: ' + ctx.ajeno + ')' : ''));
   const r = await cerebroChat.preguntar(texto, (pedazo) => enviar({ tipo: 'chat-pedazo', texto: pedazo }), ctx);
   if (r !== null) procesarPreparadas('chat');

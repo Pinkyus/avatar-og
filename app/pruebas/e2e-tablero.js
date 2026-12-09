@@ -164,6 +164,16 @@ const PASOS = [
     const r = { trabajando, terminadas, todas: nombres().length, abierto: document.querySelector('#inicio details.historial').open };
     veredicto('P7', r.trabajando.join() === 'sueltas' && r.terminadas.tarjetas.length === 0 && r.terminadas.historial === 3 && r.todas === 3 && r.abierto, r);
   })()`,
+  // 8) lo elegido ya no existe (una corrida borrada): al mandar, main avisa y el chip se va
+  `(async () => { ${PRE}
+    const D = parent.document;
+    parent.ponerContexto({ tipo: 'corrida', id: '20261207-999999-borrada', titulo: 'corrida en ninguna-parte' });
+    const antes = sobre();
+    D.getElementById('caja').value = 'y esto?'; D.getElementById('btnEnviar').click();
+    await d(4000);
+    const r = { antes, despues: sobre() };
+    veredicto('P8', r.antes === 'sobre: corrida en ninguna-parte' && r.despues === '', r);
+  })()`,
 ];
 
 const tam = (process.env.OG_E2E_TAMANO || '').split('x').map(Number);
@@ -212,6 +222,8 @@ p.on('exit', () => {
   let log = ''; try { log = fs.readFileSync(path.join(BASE, 'og.log'), 'utf8'); } catch {}
   if (/chat: contexto del tablero: \[Davis tiene elegido en el tablero un proyecto\..*proyecto: huerto-demo/.test(log)) console.log('  ok   P6 contexto en el log');
   else { mal++; console.log('  MAL  P6: el log no tiene el contexto del tablero'); }
+  if (/chat: lo elegido en el tablero ya no existe/.test(log)) console.log('  ok   P8 aviso en el log');
+  else { mal++; console.log('  MAL  P8: el log no dice que lo elegido ya no existe'); }
   for (const paso of PASOS.map((_, i) => 'P' + i)) {
     const l = vistos.find((x) => /^P\d+ (OK|MAL) /.test(x) && x.startsWith(paso + ' '));
     try { assert.ok(l && l.startsWith(paso + ' OK'), paso + ': ' + (l || 'sin veredicto')); console.log('  ok   ' + paso); }
