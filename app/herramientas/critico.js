@@ -31,6 +31,7 @@ const ACTIVAR = new RegExp(INICIO + String.raw`(?:activa(?:r)?|prende|enciende|p
 // dijo despues de la frase ("activa el critico: quiero dejar la U"), para el cerebro.
 function detectar(texto) {
   const t = String(texto || '').normalize('NFC');
+  if (t.includes('ſ')) return null;   // con /iu la s larga calza con "s": nadie la escribe de verdad
   for (const [accion, re] of [['desactivar', DESACTIVAR], ['activar', ACTIVAR]]) {
     const m = t.match(re);
     if (m) return { accion, resto: t.slice(m[0].length).replace(/^[\s.,:;!¡?¿—–-]+/, '').replace(/^y\s+/i, '').trim() };
