@@ -255,6 +255,17 @@ fs.writeFileSync(path.join(PROY, '.env'), 'CLAVE=secreta\n');
     const avisos2 = [];
     builds.claveDe(dir, roto, (t) => avisos2.push(t));
     assert.ok(avisos2.length === 1 && /aprobarlas de nuevo/.test(avisos2[0]), avisos2.join(' | '));
+    // Clave del otro modo: al pasar de cifrada a sin cifrar (y al reves) se aparta y se avisa
+    const dir2 = fs.mkdtempSync(path.join(os.tmpdir(), 'og-clave-'));
+    const sano = { isEncryptionAvailable: () => true, encryptString: (s) => Buffer.from(s), decryptString: (b) => b.toString() };
+    builds.claveDe(dir2, sano);
+    const avisos3 = [];
+    builds.claveDe(dir2, null, (t) => avisos3.push(t));
+    assert.ok(avisos3.some((t) => /cambio de modo/.test(t)), avisos3.join(' | '));
+    assert.ok(!fs.existsSync(path.join(dir2, 'aprobaciones.clave.dpapi')) && fs.readdirSync(dir2).some((f) => f.startsWith('aprobaciones.clave.dpapi.ilegible-')));
+    const avisos4 = [];
+    builds.claveDe(dir2, sano, (t) => avisos4.push(t));
+    assert.ok(avisos4.some((t) => /cambio de modo/.test(t)) && !fs.existsSync(path.join(dir2, 'aprobaciones.clave')), avisos4.join(' | '));
     srv.nuevaGeneracion('chat'); srv.nuevoTurno('chat');   // read_file contamino el turno
   });
   await prueba('cambiar la spec la deja reemplazada', async () => {

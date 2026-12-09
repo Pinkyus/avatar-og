@@ -92,6 +92,12 @@ function claveDe(dir, safeStorage, avisar = () => {}) {
   const cifrada = Boolean(safeStorage && safeStorage.isEncryptionAvailable());
   if (!cifrada) avisar('No hay cifrado del sistema (safeStorage): la clave de las aprobaciones queda sin cifrar en el perfil de og.');
   const f = path.join(dir, cifrada ? 'aprobaciones.clave.dpapi' : 'aprobaciones.clave');
+  // La del otro modo (safeStorage aparecio o desaparecio): no sirve aqui; se aparta y se avisa
+  const otro = path.join(dir, cifrada ? 'aprobaciones.clave' : 'aprobaciones.clave.dpapi');
+  if (fs.existsSync(otro)) {
+    fs.renameSync(otro, otro + '.ilegible-' + Date.now());
+    avisar('La clave de las aprobaciones cambio de modo de cifrado: las specs aprobadas antes hay que aprobarlas de nuevo con el boton.');
+  }
   let b = null;
   try { b = fs.readFileSync(f); } catch (e) { if (e.code !== 'ENOENT') throw e; }
   if (b) {
