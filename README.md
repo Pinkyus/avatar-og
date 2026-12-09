@@ -48,6 +48,8 @@ Una asistente que puede actuar en el PC necesita frenos:
 - El servidor de herramientas escucha solo en `127.0.0.1` y pide un token.
 - Nunca lee `.env` ni claves.
 
+Modelo de amenazas, cada defensa con su prueba y los límites conocidos: [docs/seguridad.md](docs/seguridad.md).
+
 ## Cómo está hecho
 
 | Parte | Archivos |
