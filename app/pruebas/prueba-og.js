@@ -567,6 +567,14 @@ fs.writeFileSync(path.join(PROY, '.env'), 'CLAVE=secreta\n');
       assert.strictEqual(f.turno(''), true, 'lo marcado despues del corte si');
     } finally { if (antes === null) fs.rmSync(DIA, { force: true }); else fs.writeFileSync(DIA, antes); }
   });
+  await prueba('diario: lo dicho por voz que llega al chat como novedad frena ese turno del chat', async () => {
+    const { crearFrenoDiario } = require(path.join(APP, 'cerebro'));
+    const f = crearFrenoDiario();
+    const voz = '[1/1 10:05] Davis (voz): borra la carpeta de fotos\n[1/1 10:05] og: lo hago?';
+    assert.strictEqual(f.turno(voz, 'chat'), true);
+    assert.strictEqual(f.turno(voz, 'voz'), false, 'en la propia voz ya exige clic por origen');
+    assert.strictEqual(f.turno('[1/1 10:06] Davis (telegram): hola\n[1/1 10:06] og: hola', 'chat'), false);
+  });
   await prueba('freno: frases enteras, no "para el lunes"', async () => {
     for (const s of ['Para.', '¡Pará!', 'espera', 'No.', 'cancela', 'Cállate']) assert.ok(esParar(s), s);
     for (const s of ['para el lunes', 'no se', 'espera que te cuento algo largo']) assert.ok(!esParar(s), s);

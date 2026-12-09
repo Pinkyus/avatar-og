@@ -78,7 +78,12 @@ function crearFrenoDiario() {
     desde: () => desde,
     cortar() { desde = leerDiario(1); arranque = false; },
     arrancar() { arranque = traeAjeno(leerDiario(DIARIO_CONTEXTO, desde)); },
-    turno(novedades) { const r = arranque || traeAjeno(novedades); arranque = false; return r; },
+    // Al chat, lo dicho por voz llega como novedad y pudo decirlo cualquiera cerca del microfono
+    turno(novedades, canal) {
+      const r = arranque || traeAjeno(novedades) || (canal === 'chat' && /\]\s+Davis\s*\(voz\):/.test(String(novedades || '')));
+      arranque = false;
+      return r;
+    },
   };
 }
 async function anotarDiario(canal, dijo, respondio, ajeno = false) {
