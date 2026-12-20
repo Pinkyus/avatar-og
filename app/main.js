@@ -356,10 +356,13 @@ function contextoDelTablero(s) {
   if (s.tipo === 'proyecto') { const p = proyectos.listar().find((x) => x.ruta === s.id); return p ? lineaContexto({ ...p, tipo: 'proyecto' }) : null; }
   return null;
 }
+// Lo elegido vuelve ajeno el turno y la memoria queda cerrada: se avisa una vez por conversacion
+let avisadoAjeno = false;
 ipcMain.handle('chat-preguntar', async (_e, texto, sobre) => {
   if (esEmpezarDeCero(texto)) {
     cerebroChat.nuevaConversacion();
     cerebroChat.calentar();
+    avisadoAjeno = false;
     return 'Listo, empece de cero: no tengo nada leido.';
   }
   // "activa/desactiva la skill critico": solo con lo que Davis escribio, antes de juntarlo con nada
@@ -369,13 +372,14 @@ ipcMain.handle('chat-preguntar', async (_e, texto, sobre) => {
   if (c) texto = c.resto;
   const ctx = contextoDelTablero(sobre);
   // lo elegido ya no existe (se borro la corrida, se movio el proyecto): la ventana suelta el chip
-  if (sobre && !ctx) { traza('chat: lo elegido en el tablero ya no existe'); enviar({ tipo: 'sin-contexto' }); }
+  if (sobre && !ctx) { traza('chat: lo elegido en el tablero ya no existe'); enviar({ tipo: 'sin-contexto', id: sobre.id }); }
   if (ctx) traza('chat: contexto del tablero: ' + ctx.texto.replace(/\s+/g, ' ').slice(0, 200) + (ctx.ajeno ? ' (frena: ' + ctx.ajeno + ')' : ''));
+  if (ctx && ctx.ajeno && !avisadoAjeno) { avisadoAjeno = true; enviar({ tipo: 'diario', quien: 'og', texto: "con esto elegido, og no guarda memoria hasta 'empezar de cero'", canal: '' }); }
   const r = await cerebroChat.preguntar(texto, (pedazo) => enviar({ tipo: 'chat-pedazo', texto: pedazo }), ctx);
   if (r !== null) procesarPreparadas('chat');
   return r;
 });
-ipcMain.on('chat-nueva', () => cerebroChat.nuevaConversacion());
+ipcMain.on('chat-nueva', () => { cerebroChat.nuevaConversacion(); avisadoAjeno = false; });
 
 // Tarjetas: elegir una opcion o aprobar la spec desde la ventana
 ipcMain.handle('aprobar-spec', (_e, { ruta, rel, sha256 }) => {
@@ -739,6 +743,12 @@ ipcMain.handle('tablero-abrir', (_e, ruta) => {
   if (!raices.some((r) => proyectos.dentroDe(r, ruta))) return false;
   shell.openPath(ruta);
   return true;
+});
+// El PR de una corrida: la URL sale de lo guardado (nunca de la pagina) y se abre por open_in_browser
+ipcMain.handle('tablero-abrir-pr', async (_e, id) => {
+  const c = corridas.leer(String(id).replace(/[^\w-]/g, ''));
+  if (!c || !corridas.esPr(c.pr)) return false;
+  return (await require('./herramientas/web').handlers.open_in_browser({ target: c.pr })).ok;
 });
 ipcMain.handle('tablero-aprobar', (_e, { ruta, rel, sha256 }) => {
   try { builds.aprobar(ruta, rel, sha256); } catch (e) { traza('tablero-aprobar: ' + e.message); alTablero(); return false; }

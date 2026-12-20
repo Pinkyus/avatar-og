@@ -654,7 +654,7 @@ og.alRecibir((m) => {
     case 'decir': encolar(m.audio, m.urgente); break;          // frase de la llamada, o un aviso
     case 'tarjeta': tarjeta(m.tarjeta); break;
     case 'accion-fin': finAccion(m); break;
-    case 'sin-contexto': soltarSobre(); break;   // lo elegido ya no existe
+    case 'sin-contexto': if (sobre && sobre.id === m.id) soltarSobre(); break;   // lo elegido ya no existe (si Davis no eligio otra cosa mientras)
     case 'cerebro': st.rotando = m.estado === 'rotando'; if (st.rotando) estado('renovando mi contexto'); else if (!st.enLlamada) estado(''); actualizarOrbe(); break;
     case 'ajustes': pintarAjustes(m.valor); break;
     case 'hablar': callar(); encolar(m.audio); break;          // nota de voz de Telegram

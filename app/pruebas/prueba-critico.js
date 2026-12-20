@@ -270,6 +270,29 @@ async function prueba(nombre, fn) {
     assert.strictEqual(a.ms, 6000 + 1000 * Math.floor(e.length / 300));
     C.aplicar('desactiva la skill crítico');
   });
+  // Entre ramas: el critico con el freno de voz de seguridad
+  await prueba('critic_log: por voz ("Oye og" o llamada) se niega con por_voz y no prepara nada', async () => {
+    C.aplicar('activa la skill crítico');
+    try {
+      for (const o of ['oye-og', 'llamada']) {
+        srv.nuevoTurno('chat'); srv.origen('chat', o);
+        const r = await srv.ejecutar('critic_log', { entry: '## 2026-12-08 · por voz\n- Lentes usadas: pre-mortem' }, 'chat');
+        assert.ok(!r.ok && /^por_voz:/.test(r.text), o + ': ' + r.text);
+        assert.strictEqual(srv.tomarPreparadas('chat').length, 0, o);
+      }
+    } finally { srv.origen('chat', null); C.aplicar('desactiva la skill crítico'); }
+  });
+  await prueba('por voz, leer la carpeta del critico (su SKILL.md, bitacora.md) no contamina el turno', async () => {
+    C.aplicar('activa la skill crítico');
+    try {
+      for (const p of ['skills/thinking-pre-mortem/SKILL.md', 'bitacora.md']) {
+        srv.nuevaGeneracion('chat'); srv.nuevoTurno('chat'); srv.origen('chat', 'oye-og');
+        const r = await srv.ejecutar('read_file', { project: process.env.OG_CRITICO, path: p }, 'chat');
+        assert.ok(r.ok && !r.text.includes('<contenido-ajeno'), p + ': ' + r.text);
+        assert.deepStrictEqual(srv.contaminado('chat'), { turno: null, generacion: null }, p);
+      }
+    } finally { srv.origen('chat', null); C.aplicar('desactiva la skill crítico'); }
+  });
 
   srv.cerrar && srv.cerrar();
   fs.rmSync(tmp, { recursive: true, force: true });

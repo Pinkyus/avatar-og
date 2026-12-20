@@ -550,6 +550,98 @@ fs.writeFileSync(path.join(PROY, '.env'), 'CLAVE=secreta\n');
     await fin;
     assert.strictEqual(corridas.todas().length, antes + 1, texto);
   });
+  // Lanzador falso: un proceso que no corre nada; la prueba decide que dice y cuando se cierra
+  const { execFileSync } = require('child_process');
+  const { EventEmitter } = require('events');
+  const { PassThrough } = require('stream');
+  const hasta = async (fn, ms = 8000) => { const t = Date.now() + ms; while (!fn()) { if (Date.now() > t) throw new Error('no llego a tiempo'); await new Promise((r) => setTimeout(r, 50)); } };
+  const correrFalsa = async (ruta, alArrancar, final) => {
+    let proc;
+    corridas.configurar({ buscarClaude: () => 'claude-falso.exe', entornoLimpio: () => ({}), alTerminar: () => {},
+      spawn: () => { proc = new EventEmitter(); proc.pid = 0; proc.stdin = new PassThrough(); proc.stdout = new PassThrough(); proc.stderr = new PassThrough(); return proc; } });
+    const c = corridas.lanzar({ proyecto: { nombre: path.basename(ruta), ruta }, prompt: 'x', modelo: 'haiku', limiteMs: 0 });
+    await alArrancar(c, proc);
+    proc.stdout.write(JSON.stringify({ type: 'result', subtype: 'success', is_error: false, result: final }) + '\n');
+    await new Promise((r) => setImmediate(r));
+    proc.emit('close', 0);
+    return c;
+  };
+  await prueba('una corrida en un repo anota sus commits y el PR que nombro; fuera de un repo, nada', async () => {
+    const REPO = fs.mkdtempSync(path.join(os.tmpdir(), 'og-repo-'));
+    const g = (...a) => execFileSync('git', ['-C', REPO, '-c', 'user.name=prueba', '-c', 'user.email=prueba@ejemplo.test', ...a], { windowsHide: true });
+    g('init', '-q'); fs.writeFileSync(path.join(REPO, 'a.txt'), '1'); g('add', '.'); g('commit', '-q', '-m', 'antes de la corrida');
+    const c = await correrFalsa(REPO, async (c) => {
+      await hasta(() => c.inicio);
+      fs.writeFileSync(path.join(REPO, 'a.txt'), '2'); g('commit', '-q', '-am', 'arregla <b>algo</b>');
+    }, 'Listo. PR: https://github.com/alguien/repo-x/pull/12 (revisalo)');
+    await hasta(() => (corridas.leer(c.id) || {}).commits);
+    const r = corridas.leer(c.id);
+    assert.strictEqual(r.commits.length, 1, JSON.stringify(r.commits));
+    assert.ok(/^[0-9a-f]+ arregla <b>algo<\/b>$/.test(r.commits[0]), r.commits[0]);
+    assert.strictEqual(r.pr, 'https://github.com/alguien/repo-x/pull/12');
+    assert.ok(corridas.esPr(r.pr) && !corridas.esPr('https://github.com/a/b/pull/1?x=y') && !corridas.esPr('javascript:alert(1)') && !corridas.esPr(null));
+    const SIN = fs.mkdtempSync(path.join(os.tmpdir(), 'og-sin-repo-'));
+    const s = await correrFalsa(SIN, async () => { await new Promise((r) => setTimeout(r, 500)); }, 'Listo, sin PR.');
+    await new Promise((r) => setTimeout(r, 500));
+    const rs = corridas.leer(s.id);
+    assert.ok(rs.estado === 'terminada' && !rs.inicio && !('commits' in rs) && !rs.pr, JSON.stringify(rs));
+  });
+  await prueba('esPr: solo https://github.com/<dueno>/<repo>/pull/<n>, entero', async () => {
+    assert.ok(corridas.esPr('https://github.com/a/b/pull/1'));
+    for (const u of ['https://github.com.evil.com/a/b/pull/1', 'https://x@github.com/a/b/pull/1', 'https://github.com/a/b/pull/1#f',
+      'http://github.com/a/b/pull/1', 'https://github.com/a/b/pull/1?x=y', ' https://github.com/a/b/pull/1', 'https://github.com/a/b/pull/x', 'javascript:alert(1)', null, 7]) {
+      assert.strictEqual(corridas.esPr(u), false, String(u));
+    }
+  });
+  await prueba('el asunto de un commit se guarda sin caracteres de control ni de formato y hasta 200', async () => {
+    const REPO = fs.mkdtempSync(path.join(os.tmpdir(), 'og-repo-asunto-'));
+    const g = (...a) => execFileSync('git', ['-C', REPO, '-c', 'user.name=prueba', '-c', 'user.email=prueba@ejemplo.test', ...a], { windowsHide: true });
+    g('init', '-q'); g('commit', '-q', '--allow-empty', '-m', 'antes');
+    const c = await correrFalsa(REPO, async (c) => {
+      await hasta(() => c.inicio);
+      g('commit', '-q', '--allow-empty', '-m', 'ar‮reg​la\u0007' + 'y'.repeat(300));
+    }, 'Listo.');
+    await hasta(() => (corridas.leer(c.id) || {}).commits);
+    const [l] = corridas.leer(c.id).commits;
+    assert.ok(/^[0-9a-f]+ arreglay+$/.test(l) && l.length === 200, JSON.stringify(l));
+  });
+  await prueba('una corrida cancelada no vuelve a "corriendo" por un guardado que llega despues', async () => {
+    const DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'og-cancelada-'));
+    const estado = (id) => corridas.leer(id).estado;
+    const c = await correrFalsa(DIR, async (c, proc) => {
+      // como cancelar(): escribe el final en disco mientras el proceso sigue mandando eventos
+      D.escribirJSON(path.join(D.CORRIDAS, c.id, 'estado.json'), { ...corridas.leer(c.id), estado: 'cancelada', terminada: new Date().toISOString() });
+      proc.stdout.write(JSON.stringify({ type: 'system', subtype: 'init', session_id: 's1', model: 'haiku' }) + '\n');
+      proc.stdout.write(JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text: 'sigo' }], usage: { output_tokens: 1 } } }) + '\n');
+      await new Promise((r) => setTimeout(r, 100));
+      assert.strictEqual(estado(c.id), 'cancelada', 'un guardado periodico la piso');
+    }, 'Listo.');
+    await new Promise((r) => setTimeout(r, 100));
+    assert.strictEqual(estado(c.id), 'cancelada');
+  });
+  await prueba('git de og no lanza lo que la corrida dejo en .git/config (log.showSignature + gpg.program)', async () => {
+    const REPO = fs.mkdtempSync(path.join(os.tmpdir(), 'og-repo-gpg-'));
+    const MARCA = path.join(REPO, 'MARCA');
+    const g = (...a) => execFileSync('git', ['-C', REPO, '-c', 'user.name=prueba', '-c', 'user.email=prueba@ejemplo.test', ...a], { windowsHide: true, encoding: 'utf8' });
+    g('init', '-q'); g('commit', '-q', '--allow-empty', '-m', 'antes');
+    const c = await correrFalsa(REPO, async (c) => {
+      await hasta(() => c.inicio);
+      // la corrida hace un commit "firmado" y deja su programa de firmas en la config del repo
+      g('commit', '-q', '--allow-empty', '-m', 'firmado');
+      const [cab, cuerpo] = g('cat-file', 'commit', 'HEAD').split(/\n\n([\s\S]*)/);
+      const obj = path.join(REPO, 'obj.txt');
+      fs.writeFileSync(obj, cab + '\ngpgsig -----BEGIN PGP SIGNATURE-----\n \n iQEzBAABCAAdFiEE\n -----END PGP SIGNATURE-----\n\n' + cuerpo);
+      g('update-ref', 'HEAD', g('hash-object', '-t', 'commit', '-w', obj).trim());
+      fs.writeFileSync(path.join(REPO, 'gpg.sh'), `#!/bin/sh\necho x > "${MARCA.replace(/\\/g, '/')}"\n`);
+      g('config', 'log.showSignature', 'true'); g('config', 'gpg.program', path.join(REPO, 'gpg.sh').replace(/\\/g, '/'));
+    }, 'Listo.');
+    await hasta(() => (corridas.leer(c.id) || {}).commits);
+    assert.deepStrictEqual(corridas.leer(c.id).commits.map((l) => l.split(' ')[1]), ['firmado']);
+    assert.ok(!fs.existsSync(MARCA), 'og lanzo gpg.program');
+    // control: un git log comun si lo lanza (la trampa de la prueba funciona)
+    g('log', '-n', '1');
+    assert.ok(fs.existsSync(MARCA), 'la trampa no se armo: la prueba no prueba nada');
+  });
   await prueba('create_project rechaza nombres con rutas', async () => {
     for (const n of ['..\\fuera', 'C:\\x', 'a/b', '.oculto', '']) assert.strictEqual(P.nombreSeguro(n), null, n);
   });
@@ -670,6 +762,11 @@ fs.writeFileSync(path.join(PROY, '.env'), 'CLAVE=secreta\n');
     assert.strictEqual(p.ajeno, '');
     assert.deepStrictEqual(lineaContexto(null), { texto: '', ajeno: '' });
     assert.deepStrictEqual(lineaContexto({ tipo: 'otra' }), { texto: '', ajeno: '' });
+  });
+  await prueba('contexto del tablero: nombre y ruta sin caracteres de control ni de formato (bidi, ancho cero)', async () => {
+    const p = lineaContexto({ tipo: 'proyecto', nombre: 'hu\u202Eerto\u200B\u0007', ruta: 'C:\\p\\\u2066hu\u0000erto\u00AD' });
+    assert.ok(p.texto.includes('proyecto: huerto\nruta: C:\\p\\huerto\n'), JSON.stringify(p.texto));
+    assert.ok(!/[\p{Cc}\p{Cf}]/u.test(p.texto.replace(/\n/g, '')), JSON.stringify(p.texto));
   });
 
   console.log(`\n${ok} ok, ${mal} mal`);
