@@ -8,6 +8,12 @@ const path = require('path');
 const cerebroReal = require('./cerebro');
 const { crearCortador, esEmpezarDeCero } = cerebroReal;
 const { procesoVivo } = require('./proceso-vivo');
+const critico = require('./herramientas/critico');
+
+// "si" para confirmar algo por voz: solo "si"/"sí" explicito (sin signos ni tildes)
+const CONFIRMAR_MS = 15000;
+const esSi = (texto) => /^si$/.test(
+  String(texto || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z\s]/g, ' ').replace(/\s+/g, ' ').trim());
 
 // Lo propio de este canal; el resto del system prompt lo arma cerebro.js
 const ESTILO = [
@@ -28,6 +34,7 @@ function crearLlamada({ tmp, log, traza, aviso, modelo, servidor, alEstado, alUs
   const boca = bocaDada || procesoVivo('voz.py', traza);
   const cerebro = crearCerebro({ canal: 'voz', estilo: ESTILO, log, traza, modelo, servidor, alEstado, alUso });
   let dichoUltimo = '';    // lo que og dijo en el ultimo turno (para reconocer su eco)
+  let criticoPendiente = null;   // { accion: 'activar'|'desactivar', hasta } esperando el "si" de Davis
 
   async function transcribir(ruta) {
     const r = await oido.pedir(ruta);
@@ -79,6 +86,7 @@ function crearLlamada({ tmp, log, traza, aviso, modelo, servidor, alEstado, alUs
       if (activa) return;
       activa = true;
       vuelta++;
+      criticoPendiente = null;   // un "si" de otra llamada no confirma nada
       cerebro.nuevaConversacion();
       cerebro.calentar();              // claude arranca mientras whisper carga
       aviso({ estado: 'conectando', texto: 'Conectando...' });
@@ -136,13 +144,41 @@ function crearLlamada({ tmp, log, traza, aviso, modelo, servidor, alEstado, alUs
     if (texto.replace(/[^\p{L}]/gu, '').length < 2) { aviso({ estado: 'escuchando', texto: 'Te escucho' }); return ''; }
     aviso({ estado: 'pensando', texto: '"' + texto + '"', dijiste: texto });
 
+    // -> true si de verdad se dijo (no la cortaron mientras se sintetizaba)
+    const decirFijo = async (r) => {
+      const audio = await sintetizar(r);
+      if (!audio || !vigente()) return false;
+      aviso({ estado: 'hablando', texto: r });
+      decir(audio);
+      return true;
+    };
+
+    // Modo critico por voz: lo que oye el microfono puede no ser Davis (un video,
+    // la tele), asi que se confirma: "¿activo el modo critico?" "si", antes de 15 s.
+    const pendiente = criticoPendiente && Date.now() < criticoPendiente.hasta ? criticoPendiente.accion : null;
+    criticoPendiente = null;
+    if (pendiente && esSi(texto)) {
+      const r = critico.cambiar(pendiente).respuesta;
+      await decirFijo(r);
+      return r;
+    }
+    const d = critico.detectar(texto);
+    if (d) {
+      const pregunta = d.accion === 'activar' ? '¿Activo el modo critico?' : '¿Desactivo el modo critico?';
+      // solo queda esperando el "si" si la pregunta llego a sonar
+      if (await decirFijo(pregunta)) {
+        criticoPendiente = { accion: d.accion, hasta: Date.now() + CONFIRMAR_MS };
+        dichoUltimo = pregunta;   // para reconocer su eco
+      }
+      return pregunta;
+    }
+
     // "empezar de cero": descarta todo lo leido, sin preguntarle a Claude
     if (esEmpezarDeCero(texto)) {
       cerebro.nuevaConversacion();
       cerebro.calentar();
       const r = 'Listo, empece de cero: no tengo nada leido.';
-      const audio = await sintetizar(r);
-      if (audio && vigente()) { aviso({ estado: 'hablando', texto: r }); decir(audio); }
+      await decirFijo(r);
       return r;
     }
 

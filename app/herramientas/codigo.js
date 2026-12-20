@@ -20,6 +20,7 @@ const SENSIBLE = [
   /(^|[\\/])\.git-credentials$/i, /(^|[\\/])config\.json$/i,
   /(^|[\\/])\.og[\\/]/i, /conexiones\.json$/i, /mcp-.*\.json$/i, /(^|[\\/])\.git[\\/]config$/i, /hosts\.yml$/i,
   /(^|[\\/])\.ssh[\\/]/i, /\.claude\.json$/i, /(^|[\\/])\.claude[\\/]/i,
+  /\.aprobacion\.json$/i, /aprobaciones\.clave/i,
 ];
 const BINARIO = /\.(png|jpe?g|gif|webp|ico|pdf|docx?|xlsx?|pptx?|zip|7z|rar|exe|dll|so|pyc|mp3|wav|mp4|woff2?|ttf|db|sqlite)$/i;
 // Windows abre ".env ", ".env." y ".env::$DATA" como .env: se compara el nombre
@@ -124,7 +125,8 @@ function read_file(args) {
   if (!rel) return { ok: false, text: '¿Que archivo?' };
   if (!P.dentroDe(p.ruta, rel)) return { ok: false, text: 'Ese archivo esta fuera del proyecto: no lo leo.' };
   const abs = path.resolve(p.ruta, rel);
-  const relReal = path.relative(p.ruta, abs);
+  // Con la ruta real: un nombre corto 8.3 (ENV~1) se expande a .env antes de revisarlo
+  const relReal = path.relative(P.real(p.ruta), P.real(abs));
   if (esSensible(relReal)) return { ok: false, text: 'Ese archivo puede tener claves o credenciales: no lo leo.' };
   if (BINARIO.test(relReal)) return { ok: false, text: 'Es un archivo binario; no lo puedo leer como texto.' };
   let texto;

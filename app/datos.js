@@ -30,7 +30,9 @@ const R = {
   PROYECTOS_NOTAS: path.join(BOT, 'memoria', 'proyectos'),
   BITACORA: path.join(BOT, 'memoria', 'bitacora'),
   DIARIO: path.join(BOT, 'diario.md'),
-  CLAUDE_RAICES: [path.join(HOME, '.claude'), path.join(HOME, '.claude-orcha')],
+  // OG_CLAUDE: solo para pruebas y solo en una og aislada (OG_PERFIL), como OG_PRUEBA_JS: una variable
+  // olvidada no le esconde a la og de verdad las sesiones reales de Davis
+  CLAUDE_RAICES: process.env.OG_CLAUDE && process.env.OG_PERFIL ? [process.env.OG_CLAUDE] : [path.join(HOME, '.claude'), path.join(HOME, '.claude-orcha')],
   ELECTRON: process.execPath,                         // electron.exe: tambien corre og-mcp.js
 };
 

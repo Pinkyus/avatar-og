@@ -158,7 +158,8 @@ fases) es: lluvia de ideas, opciones, spec, aprobacion, y recien ahi
   en pantalla con secciones numeradas. Davis la corrige de palabra ("cambia la
   3", "quita la 5"): vuelve a llamar `draft_spec` con el texto corregido.
   "Lee la tres" es `review_document`.
-- Cuando Davis diga "aprobado" (o apriete el boton), `approve_document`.
+- Tu no apruebas specs: solo cuenta el boton Aprobar que aprieta Davis. Si
+  dice "aprobado", `approve_document` le muestra la spec con el boton.
   Cualquier cambio posterior anula la aprobacion.
 - **Pregunta el modelo antes de arrancar**: "¿Opus o Sonnet?". Nunca lo elijas
   por el. Di el modelo con que arranco de verdad.

@@ -3,16 +3,16 @@
 // en OneDrive\...\avatar-og\HOJA-DE-RUTA-JARVIS.md.
 //
 // Piezas:
-//   og.html + orbe.js        el panel (una ventana): orbe y tablero a la izquierda, chat a la derecha
-//   tablero.html             el tablero dentro del panel: corridas, sesiones, memoria, specs, proyectos, uso
+//   og.html + orbe.js        el panel (una ventana): tablero al centro, chat a la derecha, orbe chico arriba
+//   tablero.html             el tablero dentro del panel: inicio (atencion, proyectos y corridas), sesiones, memoria, specs, uso
 //   cerebro.js               un claude.exe vivo por canal (chat, voz)
 //   llamada.js + oido/voz.py la llamada: Whisper -> cerebro -> frases -> edge-tts
-//   herramientas/            las 34 herramientas, el servidor MCP y el freno de contenido ajeno
+//   herramientas/            las 35 herramientas, el servidor MCP y el freno de contenido ajeno
 //   oido.py + despertar.js   "Oye og": el oido escucha el microfono y despierta a og
 //   interrumpir.js           hablarle encima a og: se calla y escucha
 //
 // Y sigue conectada al bot de Telegram sin tocarlo (bot.log, outbox, diario.md).
-const { app, BrowserWindow, Tray, Menu, nativeImage, screen, ipcMain, session, shell, Notification } = require('electron');
+const { app, BrowserWindow, Tray, Menu, nativeImage, screen, ipcMain, session, shell, Notification, safeStorage } = require('electron');
 
 // electron.exe <app> --solo-arranque activar|desactivar|leer: solo el acceso
 // directo de Inicio y salir (lo usan iniciar-og.cmd y las pruebas).
@@ -28,8 +28,12 @@ const path = require('path');
 const D = require('./datos');
 D.preparar();
 const { crearLlamada } = require('./llamada');
-const { crearCerebro, esParar, esEmpezarDeCero, leerDiario, buscarClaude, entornoLimpio, DIARIO } = require('./cerebro');
-const { crearServidor } = require('./herramientas/servidor');
+const { crearCerebro, lineaContexto, esParar, esEmpezarDeCero, leerDiario, buscarClaude, entornoLimpio, DIARIO } = require('./cerebro');
+const critico = require('./herramientas/critico');
+critico.alCambiar((activo) => enviar({ tipo: 'critico', activo }));   // el chip "critico" del chat
+// la huella de la ultima SKILL.md cargada: si cambia, og avisa (ajustes ya se cargo arriba: funcion, no valor)
+critico.configurar({ leer: () => ajustes.huellaCritico || null, guardar: (h) => { ajustes.huellaCritico = h; guardarAjustes(); } });
+const { crearServidor, exigeClic } = require('./herramientas/servidor');
 const sesiones = require('./herramientas/sesiones');
 const corridas = require('./herramientas/corridas');
 const builds = require('./herramientas/builds');
@@ -103,6 +107,7 @@ function crearVentana() {
   win.webContents.on('did-finish-load', () => {
     enviar({ tipo: 'volumen', valor: ajustes.volumen });
     enviar({ tipo: 'visible', valor: win.isVisible() });   // con --fondo nace escondida: el tablero no sondea
+    enviar({ tipo: 'critico', activo: critico.activo() });   // el chip sobrevive a recargar la pagina
     actualizarBandeja();
   });
   win.once('ready-to-show', () => { if (!FONDO || process.env.OG_CAPTURA_VISIBLE) win.show(); });
@@ -254,7 +259,8 @@ uso.alCruzarUmbral((texto) => avisar(texto, 'normal'));
 // su turno, con unos segundos para cancelar (boton, Esc o "para"), y recien ahi
 // se ejecuta. Como _perform_staged_steers de JARVIS.
 const VENTANA_CANCELAR_MS = 6000;
-const pendientes = new Map();   // id -> { cancelar() }
+const pendientes = new Map();   // id -> { cancelar(), confirmar() }
+const ESPERA_CLIC_MS = 3 * 60000;   // lo que llego por voz espera un clic; sin clic en 3 min, no se hace
 let nAccion = 0;
 let corte = 0;   // sube con cada "para"/Esc: lo que quedaba por hacer de un turno ya no se hace
 async function procesarPreparadas(canal) {
@@ -265,15 +271,17 @@ async function procesarPreparadas(canal) {
     if (cortado || corte !== miCorte) { traza('accion descartada (cancelaste antes): ' + a.titulo); continue; }
     const id = 'a' + (++nAccion);
     let cancelada = false;
-    const fin = new Promise((resolve) => pendientes.set(id, { cancelar: () => { cancelada = true; resolve(); } }));
+    const clic = exigeClic(a);
+    const fin = new Promise((resolve) => pendientes.set(id, { cancelar: () => { cancelada = true; resolve(); }, confirmar: resolve }));
     // La lectura: en la llamada se dice; siempre se muestra la tarjeta con cuenta regresiva
-    let espera = VENTANA_CANCELAR_MS;
+    let espera = a.ms || VENTANA_CANCELAR_MS;
     if (llamada.activa) {
       const audio = await llamada.sintetizarAviso(a.leer);
       if (audio) { enviar({ tipo: 'decir', audio }); espera += Math.round(audio.length / 6); }   // ~48 kbps: bytes/6 = ms
     }
-    enviar({ tipo: 'tarjeta', tarjeta: { tipo: 'accion', id, titulo: a.titulo, detalle: a.detalle, ms: espera } });
-    await Promise.race([fin, new Promise((r) => setTimeout(r, espera))]);
+    enviar({ tipo: 'tarjeta', tarjeta: { tipo: 'accion', id, titulo: a.titulo, detalle: a.detalle, ms: espera, confirmar: clic } });
+    if (clic) await Promise.race([fin, new Promise((r) => setTimeout(() => { cancelada = true; r(); }, ESPERA_CLIC_MS))]);
+    else await Promise.race([fin, new Promise((r) => setTimeout(r, espera))]);
     pendientes.delete(id);
     if (cancelada) { cortado = true; enviar({ tipo: 'accion-fin', id, texto: 'Cancelado.' }); traza('accion cancelada: ' + a.titulo); continue; }
     let r;
@@ -290,6 +298,7 @@ function cancelarPendientes() {
   servidor.descartarPreparadas('voz');
 }
 ipcMain.on('cancelar-accion', (_e, id) => { const p = pendientes.get(id); if (p) p.cancelar(); });
+ipcMain.on('confirmar-accion', (_e, id) => { const p = pendientes.get(id); if (p) p.confirmar(); });
 
 // ───────────────────────── chat escrito ─────────────────────────
 const ESTILO_CHAT = [
@@ -340,24 +349,38 @@ ipcMain.handle('chat-historial', () => {
   cerebroChat.calentar();
   return parsearDiario(leerDiario(20).split('\n').filter(Boolean));
 });
-ipcMain.handle('chat-preguntar', async (_e, texto) => {
+// Lo elegido en el tablero se busca aca (no se cree lo que mande la pagina): una corrida por su id, un proyecto conocido por su ruta
+function contextoDelTablero(s) {
+  if (!s || typeof s.id !== 'string') return null;
+  if (s.tipo === 'corrida') { const c = corridas.leer(s.id.replace(/[^\w-]/g, '')); return c ? lineaContexto({ ...c, tipo: 'corrida', tipoCorrida: c.tipo }) : null; }
+  if (s.tipo === 'proyecto') { const p = proyectos.listar().find((x) => x.ruta === s.id); return p ? lineaContexto({ ...p, tipo: 'proyecto' }) : null; }
+  return null;
+}
+ipcMain.handle('chat-preguntar', async (_e, texto, sobre) => {
   if (esEmpezarDeCero(texto)) {
     cerebroChat.nuevaConversacion();
     cerebroChat.calentar();
     return 'Listo, empece de cero: no tengo nada leido.';
   }
-  const r = await cerebroChat.preguntar(texto, (pedazo) => enviar({ tipo: 'chat-pedazo', texto: pedazo }));
+  // "activa/desactiva la skill critico": solo con lo que Davis escribio, antes de juntarlo con nada
+  const c = critico.aplicar(texto);
+  if (c && !c.resto) return c.respuesta;
+  if (c && c.aviso) enviar({ tipo: 'diario', quien: 'og', texto: c.aviso, canal: '' });
+  if (c) texto = c.resto;
+  const ctx = contextoDelTablero(sobre);
+  // lo elegido ya no existe (se borro la corrida, se movio el proyecto): la ventana suelta el chip
+  if (sobre && !ctx) { traza('chat: lo elegido en el tablero ya no existe'); enviar({ tipo: 'sin-contexto' }); }
+  if (ctx) traza('chat: contexto del tablero: ' + ctx.texto.replace(/\s+/g, ' ').slice(0, 200) + (ctx.ajeno ? ' (frena: ' + ctx.ajeno + ')' : ''));
+  const r = await cerebroChat.preguntar(texto, (pedazo) => enviar({ tipo: 'chat-pedazo', texto: pedazo }), ctx);
   if (r !== null) procesarPreparadas('chat');
   return r;
 });
 ipcMain.on('chat-nueva', () => cerebroChat.nuevaConversacion());
 
 // Tarjetas: elegir una opcion o aprobar la spec desde la ventana
-ipcMain.handle('aprobar-spec', (_e, { ruta, rel }) => {
+ipcMain.handle('aprobar-spec', (_e, { ruta, rel, sha256 }) => {
   try {
-    if (!proyectos.dentroDe(ruta, rel)) return { ok: false };
-    const abs = path.resolve(ruta, rel);
-    builds.aprobar(abs);
+    const abs = builds.aprobar(ruta, rel, sha256);
     const vista = builds.vistaSpec({ nombre: path.basename(ruta), ruta }, { abs, rel });
     enviar({ tipo: 'tarjeta', tarjeta: vista });
     alTablero();
@@ -498,6 +521,7 @@ ipcMain.on('llamada', async (_e, on) => {
 // Un turno de la llamada (frase grabada o texto ya transcrito): mientras dura,
 // og no se esconde; al terminar, si no hay audio sonando, empieza a contar.
 async function turno(fn) {
+  servidor.origen('voz', despertar.estado().porVoz ? 'oye-og' : 'llamada');
   despertar.pensando(true);
   let r = '';
   try { r = await fn(); } catch (err) { traza('turno: ' + err.message); }
@@ -623,7 +647,7 @@ ipcMain.handle('probar-voz', async (_e, vozId) => {
   try {
     await boca.iniciar();
     const salida = path.join(TMP, `prueba-voz-${Date.now()}.mp3`);
-    const r = await boca.pedir(JSON.stringify({ id: 0, texto: 'Hola Davis, asi sueno yo. Dime "Oye og" cuando me necesites.', salida, voz: vozId || vozElegida() }));
+    const r = await boca.pedir(JSON.stringify({ id: 0, texto: 'Hola Davis, asi sueno yo. Dime "encendido" cuando me necesites.', salida, voz: vozId || vozElegida() }));
     if (!r.ruta) return { ok: false };
     const audio = fs.readFileSync(r.ruta);
     fs.rmSync(r.ruta, { force: true });
@@ -687,7 +711,7 @@ function datosTablero() {
     memoria: { indice, archivos: archivosMem.slice(0, 120) },
     specs, proyectos: vistas,
     uso: { ventanas: uso.snapshot(), porProyecto: usoPorProyecto() },
-    ahora: Date.now(),
+    home: D.HOME, ahora: Date.now(),
   };
 }
 ipcMain.handle('tablero-datos', () => datosTablero());
@@ -716,9 +740,9 @@ ipcMain.handle('tablero-abrir', (_e, ruta) => {
   shell.openPath(ruta);
   return true;
 });
-ipcMain.handle('tablero-aprobar', (_e, { ruta, rel }) => {
-  if (!proyectos.dentroDe(ruta, rel)) return false;
-  builds.aprobar(path.resolve(ruta, rel)); alTablero(); return true;
+ipcMain.handle('tablero-aprobar', (_e, { ruta, rel, sha256 }) => {
+  try { builds.aprobar(ruta, rel, sha256); } catch (e) { traza('tablero-aprobar: ' + e.message); alTablero(); return false; }
+  alTablero(); return true;
 });
 
 // Tokens por proyecto en los ultimos 7 dias, leidos de los transcripts de
@@ -811,13 +835,13 @@ const hora = (t) => new Date(t).toLocaleTimeString('es-CL', { hour: '2-digit', m
 function textoEstado() {
   const e = despertar.estado();
   if (estadoOido.preparando) return 'preparando el oido: ' + estadoOido.preparando;
-  if (e.modo === 'apagado') return '"Oye og" apagado';
+  if (e.modo === 'apagado') return '"encendido" apagado';
   if (e.modo === 'pausado') return 'en pausa hasta las ' + hora(e.hasta);
   if (e.modo === 'conversando') return 'conversando';
   if (estadoOido.error === 'microfono') return 'no encuentro el microfono';
   if (estadoOido.error) return estadoOido.error;
   if (!estadoOido.escuchando) return 'preparando el oido';
-  return 'te escucho si dices "Oye og"';
+  return 'te escucho si dices "encendido"';
 }
 function actualizarBandeja() {
   enviar({ tipo: 'despertar-estado', valor: { ...estadoParaVentana(), texto: textoEstado() } });
@@ -832,7 +856,7 @@ function actualizarBandeja() {
     { label: 'Llamar a og', click: () => empezarLlamada() },
     { label: 'Tablero', click: abrirTablero },
     { type: 'separator' },
-    { label: 'Escuchar «Oye og»', type: 'checkbox', checked: ajustes.escuchar, click: (i) => { ponerEscucha(i.checked); guardarAjustes(); } },
+    { label: 'Escuchar «encendido»', type: 'checkbox', checked: ajustes.escuchar, click: (i) => { ponerEscucha(i.checked); guardarAjustes(); } },
     e.modo === 'pausado'
       ? { label: 'Volver a escuchar ahora', click: () => despertar.reanudar() }
       : { label: 'Pausar 1 hora', enabled: ajustes.escuchar, click: () => despertar.pausar(60 * 60 * 1000) },
@@ -934,6 +958,11 @@ app.whenReady().then(async () => {
   session.defaultSession.setPermissionRequestHandler((_wc, permiso, cb) => cb(permiso === 'media'));
   session.defaultSession.setPermissionCheckHandler((_wc, permiso) => permiso === 'media');
   traza('inicio (og/JARVIS), datos en ' + D.DATOS);
+  // La clave que firma las aprobaciones: en el perfil de Electron, fuera del alcance del cerebro
+  const avisosClave = [];
+  try { builds.configurar({ clave: builds.claveDe(app.getPath('userData'), safeStorage, (t) => { traza('clave de aprobaciones: ' + t); avisosClave.push(t); }) }); }
+  catch (e) { traza('sin clave de aprobaciones: ' + e.message); avisosClave.push('No pude preparar la clave de las aprobaciones: por ahora no se pueden aprobar specs.'); }
+  setTimeout(() => avisosClave.forEach((t) => avisar(t, 'urgente')), 3000);   // cuando la ventana ya esta
   try { await servidor.iniciar(); } catch (e) { traza('NO arranco el servidor de herramientas: ' + e.message); }
   corridas.recuperar();
   if (!process.env.OG_SIN_BOT) setTimeout(iniciarBot, 1500);   // OG_SIN_BOT=1: probar og sin levantar el bot
@@ -954,6 +983,8 @@ app.whenReady().then(async () => {
   if (process.argv.includes('--tablero') || process.env.OG_TABLERO) abrirTablero();
   if (process.env.OG_PRUEBA_FLUJO) setTimeout(flujoDePrueba, 1500);
   if (process.env.OG_PRUEBA_HERRAMIENTAS) setTimeout(pruebaHerramientasDeVentana, 1500);
+  // OG_PRUEBA_DESPERTAR=<ms> (solo una og aislada): despierta como si el oido hubiera oido "Oye og", para ver el panel compacto
+  if (process.env.OG_PRUEBA_DESPERTAR && process.env.OG_PERFIL) setTimeout(() => despertar.alDespertar({}), Number(process.env.OG_PRUEBA_DESPERTAR) || 6000);
 });
 
 // OG_PRUEBA_HERRAMIENTAS=1: las herramientas que solo corren dentro de la app
@@ -980,6 +1011,7 @@ async function flujoDePrueba() {
   const proy = process.env.OG_PRUEBA_FLUJO;
   const h = (tool, args) => servidor.ejecutar(tool, args, 'chat');
   servidor.nuevoTurno('chat');
+  servidor.origen('chat', process.env.OG_PRUEBA_ORIGEN);
   traza('flujo prueba: ' + JSON.stringify(await h('propose_options', { title: 'Como guardar el carrito', recommended: 2, why: 'es lo mas simple que sobrevive a cerrar la app',
     options: [{ label: 'En memoria', summary: 'Un diccionario en Python; se pierde al cerrar.', pros: 'cero configuracion', cons: 'no persiste' },
       { label: 'Archivo JSON', summary: 'Se guarda en carrito.json junto al programa.', pros: 'persiste y se lee a mano', cons: 'un usuario a la vez' },
@@ -989,7 +1021,8 @@ async function flujoDePrueba() {
   avisar('"Carrito funcional e-commerce" te necesita: esta pidiendo un permiso.', 'urgente');
   traza('flujo prueba: ' + JSON.stringify(await h('run_command', { project: proy, command: 'python demo.py' })));
   procesarPreparadas('chat');
-  setTimeout(cancelarPendientes, 2500);   // la prueba cancela: no abre una terminal de verdad
+  // la prueba cancela: no abre una terminal de verdad (con OG_PRUEBA_ORIGEN=oye-og, pasados los 6 s: no debe haberse hecho sola)
+  setTimeout(cancelarPendientes, process.env.OG_PRUEBA_ORIGEN ? 9000 : 2500);
 }
 app.on('before-quit', () => {
   saliendo = true; llamada.terminar(); cerebroChat.cerrar(); vigilante.detener(); servidor.cerrar();

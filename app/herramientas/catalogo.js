@@ -72,7 +72,8 @@ const HERRAMIENTAS = [
     description: 'Lanza una corrida: una sesion de Claude Code desatendida que trabaja sola en un proyecto y no puede ' +
       'hacerte preguntas. Para tareas chicas ("arregla el typo del pie de pagina"). Escribe el encargo COMPLETO, ' +
       'con las decisiones ya tomadas, porque si se detiene a preguntar no construye nada. Si Davis no dijo el ' +
-      'modelo, preguntale "¿Opus o Sonnet?" antes. Para algo grande o por fases usa start_build.',
+      'modelo, preguntale "¿Opus o Sonnet?" antes. Se lee en voz alta y hay unos segundos para cancelar antes de ' +
+      'que arranque. Para algo grande o por fases usa start_build.',
     inputSchema: obj({
       project: PROYECTO,
       prompt: str('El encargo completo.'),
@@ -157,8 +158,9 @@ const HERRAMIENTAS = [
   },
   {
     name: 'approve_document',
-    description: 'Registra que Davis aprobo la spec tal como esta ahora (guarda una huella del texto exacto). Si ' +
-      'despues cambia, queda "reemplazada" y necesita su visto bueno otra vez. Solo cuando Davis dijo "aprobado".',
+    description: 'Le muestra a Davis la spec con su boton Aprobar. Tu NO puedes aprobarla: solo cuenta cuando Davis ' +
+      'aprieta Aprobar en la ventana o en el tablero (queda firmada con la huella del texto exacto; si despues ' +
+      'cambia, queda "reemplazada"). Usalo cuando Davis diga "aprobado" para que la apruebe con el boton.',
     inputSchema: obj({ project: PROYECTO, path: str('Opcional: ruta del documento dentro del proyecto.') }, ['project']),
   },
   {
@@ -264,6 +266,14 @@ const HERRAMIENTAS = [
     description: 'Tu nota de traspaso: que hiciste, que decidio Davis y que quedo pendiente. Cuando te lo pidan, o ' +
       'cuando og te avise que tu contexto se va a renovar.',
     inputSchema: obj({ text: str('La nota.'), reason: str('Opcional: por que la escribes ahora.') }, ['text']),
+  },
+
+  // ───────────── modo critico ─────────────
+  {
+    name: 'critic_log',
+    description: 'Solo en modo critico, al cerrar: agrega la retro (paso 6 de la skill) al final de la bitacora del ' +
+      'critico, que es de Davis. ANTES dile que la vas a guardar. Se prepara y sale en unos segundos si no la cancela.',
+    inputSchema: obj({ entry: str('La entrada completa, con el formato de la skill (## AAAA-MM-DD · tema ...).') }, ['entry']),
   },
 
   // ───────────── otros ─────────────

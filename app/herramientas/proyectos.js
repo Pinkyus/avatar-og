@@ -61,6 +61,7 @@ function descubrir() {
     try { r = path.resolve(ruta); } catch { return; }
     if (r === path.resolve(D.HOME) || r === path.parse(r).root) return;   // el home no es un proyecto
     if (fuente !== 'og' && noEsProyecto(r)) return;
+    if (require('./critico').dentroDeRaiz(r)) return;   // la carpeta del critico no es un proyecto
     const k = r.toLowerCase();
     const p = carpetas.get(k) || { nombre: path.basename(r), ruta: r, fuentes: new Set(), ultimo: 0 };
     p.fuentes.add(fuente);
@@ -118,7 +119,7 @@ function resolver(referencia) {
   // Una ruta absoluta que existe se acepta tal cual, salvo carpetas que no son proyectos
   if (path.isAbsolute(ref) && fs.existsSync(ref) && fs.statSync(ref).isDirectory()) {
     if (carpetaPrivada(ref)) return { problema: 'Esa carpeta no es un proyecto: no la toco.' };
-    recordar(ref);
+    if (!require('./critico').dentroDeRaiz(ref)) recordar(ref);   // la carpeta del critico no es un proyecto del tablero
     return { proyecto: { nombre: path.basename(ref), ruta: path.resolve(ref) } };
   }
   const lista = listar().filter((p) => p.existe);
@@ -179,9 +180,12 @@ function dentroDe(raiz, ruta) {
 // Carpetas que nunca se aceptan como proyecto por ruta: el home, la raiz de una
 // unidad, AppData, carpetas con punto del home (.og, .ssh, .claude, .config) y lo
 // que noEsProyecto descarta. La carpeta de proyectos de og siempre vale.
+// Se mira la ruta escrita Y la real: una junction (o un nombre corto 8.3) hacia .claude no pasa.
 function carpetaPrivada(ruta) {
-  const r = path.resolve(ruta);
-  if (contiene(path.resolve(D.PROYECTOS), r)) return false;
+  return privada(path.resolve(ruta)) || privada(real(path.resolve(ruta)));
+}
+function privada(r) {
+  if (contiene(path.resolve(D.PROYECTOS), r) || contiene(real(path.resolve(D.PROYECTOS)), r)) return false;
   const home = path.resolve(D.HOME);
   if (r.toLowerCase() === home.toLowerCase() || r === path.parse(r).root || noEsProyecto(r)) return true;
   const appdata = [process.env.LOCALAPPDATA, process.env.APPDATA, path.join(home, 'AppData')].filter(Boolean);
@@ -189,4 +193,4 @@ function carpetaPrivada(ruta) {
   return contiene(home, r) && path.relative(home, r).split(path.sep).some((s) => s.startsWith('.'));
 }
 
-module.exports = { listar, resolver, nombreSeguro, dentroDe, normal, recordar, noEsProyecto, carpetaPrivada };
+module.exports = { listar, resolver, nombreSeguro, dentroDe, normal, recordar, noEsProyecto, carpetaPrivada, real };

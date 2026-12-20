@@ -126,21 +126,19 @@ test('corrida: si claude no se puede lanzar, queda en fallo (nunca pegada en cor
   assert.ok(!C.activaEn(PROY), 'no queda activa');
 });
 
-test('approve_document se niega si draft_spec se uso en el mismo turno', async () => {
+test('approve_document nunca aprueba: ni en el mismo turno ni en el siguiente', async () => {
   const builds = require(path.join(APP, 'herramientas', 'builds'));
+  builds.configurar({ clave: require('crypto').randomBytes(32) });
   const md = '## Objetivo\nUno.\n\n## Como se prueba\nDos.';
   srv.nuevaGeneracion('voz'); srv.nuevoTurno('voz');
   const d = await h('draft_spec', { project: PROY, title: 'Huella', markdown: md }, 'voz');
   assert.ok(d.ok, d.text);
-  const r = await h('approve_document', { project: PROY }, 'voz');
-  assert.ok(!r.ok && /spec_recien_escrita/.test(r.text), r.text);
-  assert.strictEqual(builds.estadoDoc(builds.specsDe(PROY)[0].abs), 'pendiente');
-  // otro canal no cuenta como "este turno", y en el turno siguiente si se puede
-  srv.nuevoTurno('chat');
-  srv.nuevoTurno('voz');
-  const r2 = await h('approve_document', { project: PROY }, 'voz');
-  assert.ok(r2.ok, r2.text);
-  assert.strictEqual(builds.estadoDoc(builds.specsDe(PROY)[0].abs), 'aprobada');
+  for (const turno of [false, true]) {
+    if (turno) srv.nuevoTurno('voz');
+    const r = await h('approve_document', { project: PROY }, 'voz');
+    assert.ok(/no puedo aprobarla/.test(r.text), r.text);
+    assert.strictEqual(builds.estadoDoc(builds.specsDe(PROY)[0].abs), 'pendiente');
+  }
 });
 
 test('answer_dialog: solo hay dialogo si la sesion de verdad espera una tecla', () => {
